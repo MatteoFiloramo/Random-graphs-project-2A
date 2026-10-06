@@ -1,0 +1,39 @@
+# Files created by macOS or Windows
+.DS_Store
+Thumbs.db
+
+# Editor backup and swap files
+*~
+*.swp
+*.swo
+
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Temporary files created while compiling LaTeX
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+_minted-*/
+
+# Important project files are deliberately not ignored. Commit the LaTeX
+# source, final report PDF, Python code, figures, Markdown records, and any
+# data that the group is permitted and expected to share.
