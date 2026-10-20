@@ -1,0 +1,48 @@
+{
+  "experiment": "test_2_lambda_0_6",
+  "n": 10000,
+  "graph_samples_per_tau": 1,
+  "taus": [
+    2.5,
+    3.5
+  ],
+  "graph_seed": 69,
+  "process_seed": 20261021,
+  "lambda": 0.6,
+  "healing_rate": 1,
+  "mu": 0.01,
+  "initial_infected_fraction": 0.01,
+  "max_time": 10000,
+  "runs": [
+    {
+      "tau": 2.5,
+      "graph_size": 10000,
+      "edge_count": 21644,
+      "graph_seed": 69,
+      "process_seed": 20261021,
+      "lambda": 0.6,
+      "mu": 0.01,
+      "initial_infected_fraction": 0.01,
+      "initial_infected_count": 100,
+      "steps": 12,
+      "final_infected_percentage": 0.0,
+      "result_json": "CODE/test_2/simulation_results_lambda_0_6/tau_2_5/graph_0001_sirs.json",
+      "plot_svg": "CODE/test_2/simulation_results_lambda_0_6/tau_2_5/graph_0001_sirs.svg"
+    },
+    {
+      "tau": 3.5,
+      "graph_size": 10000,
+      "edge_count": 16564,
+      "graph_seed": 69,
+      "process_seed": 20261021,
+      "lambda": 0.6,
+      "mu": 0.01,
+      "initial_infected_fraction": 0.01,
+      "initial_infected_count": 100,
+      "steps": 27,
+      "final_infected_percentage": 0.0,
+      "result_json": "CODE/test_2/simulation_results_lambda_0_6/tau_3_5/graph_0001_sirs.json",
+      "plot_svg": "CODE/test_2/simulation_results_lambda_0_6/tau_3_5/graph_0001_sirs.svg"
+    }
+  ]
+}
