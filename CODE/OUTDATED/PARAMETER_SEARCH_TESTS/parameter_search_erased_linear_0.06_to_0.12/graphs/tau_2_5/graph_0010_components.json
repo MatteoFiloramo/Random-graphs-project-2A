@@ -1,0 +1,16 @@
+{
+  "component_sizes": [
+    1000
+  ],
+  "component_relative_sizes": [
+    1.0
+  ],
+  "initial_edge_count": 2276,
+  "self_loops_erased": 11,
+  "multiedges_erased": 41,
+  "total_edges_erased": 52,
+  "final_edge_count": 2224,
+  "self_loops_erased_fraction_initial_edges": 0.0048330404217926184,
+  "multiedges_erased_fraction_initial_edges": 0.018014059753954304,
+  "total_erased_fraction_initial_edges": 0.022847100175746926
+}

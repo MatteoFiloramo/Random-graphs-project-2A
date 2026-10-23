@@ -24,6 +24,30 @@ Use IDs `DEC-001`, `DEC-002`, and so on.
 
 ## Decisions
 
+### DEC-005 — Report two Part B bootstrap comparisons using zero-coded absent peaks
+
+- **Date:** 2026-10-23
+- **Status:** active
+- **Decision:** Encode an absent significant second peak as `R=0` and report two separate bootstrap comparisons: (1) all analyzed simulations, including zeros; (2) only simulations with `R>0`.
+- **Alternatives considered:** Restrict Part B to runs that survive an extinction cutoff; report only the all-run comparison; report only positive-R runs.
+- **Reason:** The student explicitly requested both the population-level comparison and the conditional positive-R comparison, with no eligible-run filter.
+- **Consequences or limitations:** The positive-R comparison is conditional on a nonzero detected second-wave ratio and must not be read as the overall probability or average outcome across simulations. Both comparisons remain finite-run estimates.
+- **Approved by:** User instruction in this session.
+- **Related attempt, source, experiment, data, or proof IDs:** EXP-007.
+- **Related prompt log, commit, or pull request:** `PROMPTS/2026-10-23-matteo-experiment-architecture.md` (dated follow-up).
+
+### DEC-004 — Set the early-extinction cutoff to twice the recovery/immunity timescale sum
+
+- **Date:** 2026-10-23
+- **Status:** active
+- **Decision:** Use `T_wave = 2 * (1/mu + 1/eta)` for Part A early-extinction classification and Part B eligibility. With `mu=1` and `eta=0.1`, `T_wave=22` time units.
+- **Alternatives considered:** Retain the architecture's original `T_wave = 1/mu + 1/eta` cutoff (11 time units), or define the cutoff through a separately estimated inter-wave period.
+- **Reason:** The student requested the doubled cutoff as an approximation to the period of two waves.
+- **Consequences or limitations:** This is a student-selected operational threshold, not a derived estimate of the actual two-wave period. It changes Part A classifications and Part B's eligible population, while leaving trajectories and wave landmarks unchanged.
+- **Approved by:** User instruction in this session.
+- **Related attempt, source, experiment, data, or proof IDs:** EXP for the 2026 run; update the experiment record with the recalculated results.
+- **Related prompt log, commit, or pull request:** `PROMPTS/2026-10-23-matteo-experiment-architecture.md` (dated addendum).
+
 ### DEC-003 — Use sparse adjacency lists across generation and simulation
 
 - **Date:** 2026-10-20

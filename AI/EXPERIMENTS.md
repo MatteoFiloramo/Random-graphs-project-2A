@@ -16,6 +16,7 @@ Use IDs `EXP-001`, `EXP-002`, and so on.
 | EXP-004 | Repeat test_2 at higher lambda | Infected percentage and extinction time | Same graphs; lambda=0.6, mu=0.01, initial 1% | run | CODE/test_2/simulation_results_lambda_0_6/ |
 | EXP-005 | Repeat test_2 at higher immunity loss | Infected percentage at time cap | Same graphs; lambda=0.6, mu=0.05, initial 1% | run | CODE/test_2/simulation_results_lambda_0_6_mu_0_05/ |
 | EXP-006 | Repeat test_2 at intermediate immunity loss | Infected percentage and extinction time | Same graphs; lambda=0.6, mu=0.02, initial 1% | run; temporary outputs | /tmp/test_2_mu_0_02/ |
+| EXP-007 | Calibrated continuous-time SIRS wave comparison | Early extinction; all-run and positive-R mean comparisons | N=1,000; 100 graphs/model; lambda pivot=0.75, calibrated other=0.28; eta=0.1, mu=1; T_wave=22 | run; post-processed analyses | CODE/experiment_material_2026/ |
 
 ## Preliminary cross-experiment observations (2026-10-20)
 
@@ -185,3 +186,32 @@ Use IDs `EXP-001`, `EXP-002`, and so on.
 - **Claims not supported by the experiment:** It does not establish a tau effect, recurrent-wave behavior, continuous-time SIRS conclusions, independence/mixing of graph samples, or a statistically supported comparison between tau values.
 - **Decision or next experiment:** Compare curves and graph diagnostics descriptively; before making claims, address the continuous-time/discrete-time mismatch and run multiple epidemic seeds and graph batches.
 - **Related attempt, source, prompt, commit, or pull request:** `AI/PROMPTS/2026-10-20-matteo-sirs-simulator.md`.
+### EXP-007 — Calibrated continuous-time SIRS wave comparison
+
+#### Before running
+
+- **Question or hypothesis:** Compare early extinction frequency and second-wave ratio between tau=3.5 (pivot) and tau=2.5 (other), after calibrating the other model's lambda to match the pivot's first-wave peak.
+- **Graph or process model:** Continuous-time SIRS Gillespie process on 100 generated simple graphs per role; degree-preserving graph samples within each batch are sequential and dependent.
+- **Observable or finite-size estimator:** Early extinction before `T_wave`; two Part B mean-R comparisons with within-group bootstrap CIs: all runs with zero-coded absent peaks, and the subset with `R>0`.
+- **Sizes and parameter values:** N=1,000; lambda pivot=0.75; calibrated lambda other=0.28; mu=1 (recovery); eta=0.1 (immunity loss); initial infection fraction 5%; 100 unit-spaced samples; smoothing window 2; `T_wave=2*(1/mu+1/eta)=22`.
+- **Number of repetitions:** 100 graph samples and 100 epidemic trajectories per role.
+- **Sources of randomness:** Graph generation, SIRS event process, bootstrap.
+- **Seed rule:** Master seed 2026; stage, role, graph ID, and candidate labels are SHA-256-derived; separate deterministic bootstrap seeds for all runs and positive-R runs are recorded in the manifest.
+- **Control, baseline, or null model:** Tau=3.5 pivot calibrated against tau=2.5 other model.
+- **Small exact case or sanity check:** Confirm 50 initial infecteds per run, shared 100-sample time grid, and threshold classification against extinction times.
+- **Stopping rule or runtime limit:** Trajectories simulated on the configured 100-sample grid; event simulation stops at extinction or horizon.
+- **Code and planned output locations:** `CODE/experiment.py`; report and raw outputs in `CODE/experiment_material_2026/`.
+
+#### After running
+
+- **Date and environment:** 2026-10-23; Python 3.12.4; reportlab 4.4.9; pypdf validation. After the threshold and Part B definitions were updated, the full experiment was rerun with the same master seed and `extensive_generation=true`.
+- **Result:** With `T_wave=22`, early-extinction counts were 83/100 (pivot) and 86/100 (other); Fisher two-sided p=0.696473. Part B1 (all runs): zero-R counts 83 and 73; means 0.661247 and 0.444004; difference 0.217242; 95% bootstrap CI [-0.388477, 1.213788]. Part B2 (`R>0`): n=17 and 27; means 3.889687 and 1.644461; difference 2.245225; 95% bootstrap CI [-0.784532, 7.481461]. Both intervals include zero.
+- **Uncertainty shown:** 100 runs per group for B1; 17 and 27 positive-R runs for B2. Graph samples within each batch are dependent.
+- **Finite-size or boundary effects:** N=1,000 and 100 time samples; results are finite-run and sensitive to the chosen T_wave cutoff. The 22-unit threshold is a student-selected approximation for two-wave timescale, not an estimated wave period.
+- **Validation result:** Saved configuration, manifest, trajectories, wave-analysis files, statistics, and the 211-page PDF agree on multiplier 2, T_wave=22, zero-coded no-second-peak values, and both bootstrap populations; all stages complete. Extensive outputs include 200 graph PNGs and 200 trajectory plots in both PNG and SVG. Each trajectory plot now shows a title, continuous SIRS parameters, time axis, and infected fraction axis.
+- **Failures, warnings, or negative results:** No mechanical failures in the recalculation. Part A does not reject equal early-extinction frequency; Part B interval includes zero. The graph-chain length does not establish adequate MCMC mixing.
+- **Interpretation supported by the experiment:** Under this finite configuration and cutoff, no statistically significant difference was detected by the specified tests.
+- **Claims not supported by the experiment:** No general claim about degree exponent effects, true two-wave periods, infinite-size behavior, or fully independent graph sampling.
+- **Decision or next experiment:** Treat the doubled threshold as an operational choice. Sensitivity to alternative thresholds and mixing diagnostics would help assess robustness.
+- **Related attempt, source, prompt, or pull request:** `AI/PROMPTS/2026-10-23-matteo-experiment-architecture.md`; `AI/DECISIONS.md` DEC-004 and DEC-005.
+

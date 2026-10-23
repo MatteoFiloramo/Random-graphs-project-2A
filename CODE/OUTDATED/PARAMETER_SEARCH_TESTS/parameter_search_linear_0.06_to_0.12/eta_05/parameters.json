@@ -1,0 +1,12 @@
+{
+  "eta_id": "eta_05",
+  "relative_position": 5,
+  "simulation_parameters": {
+    "lambda_rate": 1.4123624047417442,
+    "eta_rate": 0.09
+  },
+  "simulator_probabilities": {
+    "infection_per_edge": 0.756432801356036,
+    "immunity_loss_per_step": 0.08606881472877181
+  }
+}

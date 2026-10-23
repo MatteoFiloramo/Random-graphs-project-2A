@@ -1,0 +1,89 @@
+{
+  "part_A_early_extinction": {
+    "T_wave": 22.0,
+    "table": {
+      "rows": [
+        "pivot",
+        "other"
+      ],
+      "columns": [
+        "early_extinction",
+        "not_early_extinction"
+      ],
+      "counts": [
+        [
+          12,
+          88
+        ],
+        [
+          25,
+          75
+        ]
+      ]
+    },
+    "rates": {
+      "pivot": 0.12,
+      "other": 0.25
+    },
+    "fisher_exact": {
+      "odds_ratio": 0.4090909090909091,
+      "p_value_two_sided": 0.0279427060552609,
+      "alpha": 0.05,
+      "reject_null": true
+    }
+  },
+  "part_B_second_wave_ratio": {
+    "R_zero_definition": "no significant second peak; encoded as R=0",
+    "all_simulations": {
+      "pivot_n": 100,
+      "other_n": 100,
+      "pivot_zero_R_count": 12,
+      "other_zero_R_count": 25,
+      "pivot_mean_R": 0.6380085664999887,
+      "other_mean_R": 0.34112206241749976,
+      "bootstrap": {
+        "estimate": 0.29688650408248896,
+        "interval_95": [
+          0.22317013388868434,
+          0.3706559161119723
+        ],
+        "resamples": 10000,
+        "seed": 2026,
+        "reject_null": true
+      }
+    },
+    "nonzero_R": {
+      "pivot_n_nonzero_R": 88,
+      "other_n_nonzero_R": 75,
+      "pivot_zero_R_count": 0,
+      "other_zero_R_count": 0,
+      "pivot_mean_R": 0.725009734659078,
+      "other_mean_R": 0.4548294165566663,
+      "bootstrap": {
+        "estimate": 0.2701803181024117,
+        "interval_95": [
+          0.22024693884479196,
+          0.3188746014995029
+        ],
+        "resamples": 10000,
+        "seed": 2026,
+        "reject_null": true
+      }
+    }
+  },
+  "sample_flow": {
+    "pivot_attempted": 100,
+    "pivot_completed": 100,
+    "pivot_outliers_excluded": 0,
+    "pivot_analyzed": 100,
+    "other_attempted": 100,
+    "other_completed": 100,
+    "other_outliers_excluded": 0,
+    "other_analyzed": 100
+  },
+  "exclusions": {
+    "pivot_graph_ids": [],
+    "other_graph_ids": []
+  },
+  "failed_runs": []
+}
