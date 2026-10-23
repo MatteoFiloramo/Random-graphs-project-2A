@@ -16,18 +16,18 @@
           88
         ],
         [
-          25,
-          75
+          33,
+          67
         ]
       ]
     },
     "rates": {
       "pivot": 0.12,
-      "other": 0.25
+      "other": 0.33
     },
     "fisher_exact": {
-      "odds_ratio": 0.4090909090909091,
-      "p_value_two_sided": 0.0279427060552609,
+      "odds_ratio": 0.2768595041322314,
+      "p_value_two_sided": 0.0006032883995743896,
       "alpha": 0.05,
       "reject_null": true
     }
@@ -38,14 +38,14 @@
       "pivot_n": 100,
       "other_n": 100,
       "pivot_zero_R_count": 12,
-      "other_zero_R_count": 25,
-      "pivot_mean_R": 0.6380085664999887,
-      "other_mean_R": 0.34112206241749976,
+      "other_zero_R_count": 33,
+      "pivot_mean_R": 0.6670003196280981,
+      "other_mean_R": 0.3861923920555318,
       "bootstrap": {
-        "estimate": 0.29688650408248896,
+        "estimate": 0.28080792757256634,
         "interval_95": [
-          0.22317013388868434,
-          0.3706559161119723
+          0.195713610024718,
+          0.36755259052717276
         ],
         "resamples": 10000,
         "seed": 2026,
@@ -54,16 +54,16 @@
     },
     "nonzero_R": {
       "pivot_n_nonzero_R": 88,
-      "other_n_nonzero_R": 75,
+      "other_n_nonzero_R": 67,
       "pivot_zero_R_count": 0,
       "other_zero_R_count": 0,
-      "pivot_mean_R": 0.725009734659078,
-      "other_mean_R": 0.4548294165566663,
+      "pivot_mean_R": 0.7579549086682934,
+      "other_mean_R": 0.5764065553067639,
       "bootstrap": {
-        "estimate": 0.2701803181024117,
+        "estimate": 0.18154835336152952,
         "interval_95": [
-          0.22024693884479196,
-          0.3188746014995029
+          0.12153711468170143,
+          0.2382906477839282
         ],
         "resamples": 10000,
         "seed": 2026,

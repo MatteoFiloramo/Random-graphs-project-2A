@@ -1,7 +1,7 @@
 """Calibration of the comparison infection rate against a pivot graph batch."""
 
 from __future__ import annotations
-
+import statistics
 import math
 import csv
 from typing import Callable, Mapping, Sequence
@@ -28,18 +28,18 @@ def _mean_curve(runs: Sequence[Mapping]) -> list[float]:
 
 
 def _first_peak(run: Mapping, rate: float, smoothing_window: int | None) -> tuple[float, float] | None:
-    window = smoothing_window or max(1, math.floor(0.2 * (1.0 / rate + 1.0)))
-    values, times = centered_moving_average(run["infected_fractions"], window)
-    if len(values) < 2:
+    raw_values = [float(y) for y in run.get("infected_fractions", [])]
+    if not raw_values:
         return None
-    if values[0] > values[1]:
-        return times[0], values[0]
-    for index in range(1, len(values) - 1):
-        left = values[index - 1]
-        right = values[index + 1]
-        if values[index] >= left and values[index] >= right and (values[index] > left or values[index] > right):
-            return times[index], values[index]
-    return None
+
+    
+    max_index = max(range(len(raw_values)), key=raw_values.__getitem__)
+
+    
+    raw_time = float(run["times"][max_index]) if "times" in run else float(max_index)
+    raw_height = raw_values[max_index]
+
+    return raw_time, raw_height
 
 
 def _consistency(runs: Sequence[Mapping], rate: float, window: int | None) -> tuple[bool, list[dict], list[str]]:
@@ -51,12 +51,20 @@ def _consistency(runs: Sequence[Mapping], rate: float, window: int | None) -> tu
             peaks.append({"graph_id": run["graph_id"], "time": peak[0], "height": peak[1]})
         else:
             missing.append(run["graph_id"])
+            
     if not peaks:
         raise CalibrationError("FUNCTIONAL ANALYSIS TECHNIQUES REQUIRED: no first peaks were found")
-    mean_time = sum(row["time"] for row in peaks) / len(peaks)
-    retained = [row for row in peaks if abs(row["time"] - mean_time) <= 2.0]
-    outliers = [row["graph_id"] for row in peaks if abs(row["time"] - mean_time) > 2.0]
+        
+    # Extract the times of the detected peaks to compute the median
+    times = [row["time"] for row in peaks]
+    median_time = statistics.median(times)
+    
+    # Evaluates the outliers based on the median
+    retained = [row for row in peaks if abs(row["time"] - median_time) <= 2.0]
+    outliers = [row["graph_id"] for row in peaks if abs(row["time"] - median_time) > 2.0]
+
     outliers.extend(missing)
+    
     return len(retained) / max(1, len(runs)) >= 0.95, peaks, outliers
 
 
@@ -74,10 +82,14 @@ def check_peak_time_consistency(runs: Sequence[Mapping], rate: float, window: in
 
 
 def _average_peak(curve: Sequence[float], window: int | None, rate: float) -> tuple[int, float, float]:
-    smooth_window = window or max(1, math.floor(0.2 * (1.0 / rate + 1.0)))
-    smoothed, times = centered_moving_average(curve, smooth_window)
-    index = max(range(len(smoothed)), key=smoothed.__getitem__)
-    return index, times[index], smoothed[index]
+    if not curve:
+        raise CalibrationError("cannot find peak on empty curve")
+    
+    
+    index = max(range(len(curve)), key=curve.__getitem__)
+    
+    
+    return index, float(index), float(curve[index])
 
 
 def _candidate_record(

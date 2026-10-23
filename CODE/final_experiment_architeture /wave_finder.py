@@ -15,8 +15,14 @@ def _window_for(rate: float, supplied: int | None) -> tuple[int, str]:
     if supplied is not None:
         if not isinstance(supplied, int) or supplied <= 0:
             raise ValueError("smoothing_window must be a positive integer")
-        return supplied, "supplied"
-    return max(1, math.floor(0.2 * (1.0 / rate + 1.0))), "derived"
+        # Forces a window to odd to guarantee that the smoothed values are aligned with the original sample times
+        window = supplied if supplied % 2 != 0 else supplied + 1
+        return window, "supplied"
+    
+    derived = max(1, math.floor(0.2 * (1.0 / rate + 1.0)))
+    # Forces a window to odd 
+    window = derived if derived % 2 != 0 else derived + 1
+    return window, "derived"
 
 
 def centered_moving_average(
@@ -24,22 +30,27 @@ def centered_moving_average(
 ) -> tuple[list[float], list[float]]:
     """Return edge-adjusted moving averages and their aligned sample times.
 
-    Odd windows align to input sample times in the interior. Even windows
-    align at the midpoint of their central samples. At either edge, average
-    only the samples that exist and report the midpoint of those samples.
+    Forces an odd window to perfectly align on the input sample times.
+    At either edge, averages the available samples while keeping the 
+    aligned time exactly on the integer center index.
     """
     if window <= 0:
         raise ValueError("window must be positive")
+    if window % 2 == 0:
+        window += 1
+        
     if not values:
         return [], []
-    left = (window - 1) // 2
-    right = window // 2
+        
+    half = window // 2
     smoothed, aligned_times = [], []
+    
     for center in range(len(values)):
-        start = max(0, center - left)
-        stop = min(len(values), center + right + 1)
+        start = max(0, center - half)
+        stop = min(len(values), center + half + 1)
         smoothed.append(sum(values[start:stop]) / (stop - start))
-        aligned_times.append((start + stop - 1) / 2.0)
+        aligned_times.append(float(center)) # Mantiene l'indice intero originale
+        
     return smoothed, aligned_times
 
 
@@ -78,19 +89,17 @@ def analyze_trajectory(
         raise ValueError("trajectory contains non-finite infected values")
     window, window_source = _window_for(infection_rate, smoothing_window)
     smooth, aligned = centered_moving_average(raw, window)
-    # The architecture asks for residuals over paired trajectory samples. Pair
-    # the equal-length raw/smoothed vectors by index; preserve the separate
-    # half-grid alignment for landmark times.
+    
     residuals = [x - y for x, y in zip(raw, smooth)]
     sigma = statistics.pstdev(residuals) if residuals else 0.0
     maxima, minima = _stationary_points(smooth)
+    
     result = {
         "smoothing_window": window,
         "smoothing_window_source": window_source,
         "smoothing_std_convention": "population standard deviation of raw minus smoothed values",
         "residual_pairing": "raw and smoothed vectors paired by sample index",
-        "time_alignment": "centered; even-window samples align between central input samples; "
-            "edge samples use the midpoint of available inputs",
+        "time_alignment": "centered exactly on integer indices; window is forced to be odd",
         "smoothed_values": smooth,
         "smoothed_times": aligned,
         "residual_sigma": sigma,
@@ -99,6 +108,7 @@ def analyze_trajectory(
         "second_wave_status": "no_first_peak",
         "R": 0.0,
     }
+    
     if not maxima:
         return result
     first_peak = maxima[0]
@@ -107,6 +117,7 @@ def analyze_trajectory(
     if not before or not after:
         result["second_wave_status"] = "missing_required_trough"
         return result
+        
     m0 = before[-1]
     p1 = first_peak
     current_trough = after[0]
@@ -124,22 +135,27 @@ def analyze_trajectory(
         if prominence > 3.0 * sigma:
             second_peak = peak
             break
+            
     landmarks["M1"] = _landmark(current_trough, aligned, smooth)
     result["landmarks"] = landmarks
+    
     if second_peak is None:
         result["second_wave_status"] = (
             "trajectory_extinct" if trajectory.get("extinction_time") is not None
             else "no_significant_second_peak"
         )
         return result
+        
     landmarks["P2"] = _landmark(second_peak, aligned, smooth)
     prominence = smooth[second_peak] - smooth[current_trough]
     landmarks["P2_prominence"] = prominence
     first_height = smooth[p1] - smooth[m0]
     second_height = prominence
+    
     if first_height <= 0:
         result["second_wave_status"] = "nonpositive_first_wave_height"
         return result
+        
     result["R"] = second_height / first_height
     result["second_wave_status"] = "significant_second_wave"
     return result
@@ -155,7 +171,6 @@ def is_early_extinction(
     immunity_loss_rate: float,
     t_wave_multiplier: float = 1.0,
 ) -> bool:
-    """Classify zero infection before multiplier * (1/mu + 1/eta)."""
     if not math.isfinite(t_wave_multiplier) or t_wave_multiplier <= 0:
         raise ValueError("t_wave_multiplier must be finite and positive")
     threshold = t_wave_multiplier * (1.0 / recovery_rate + 1.0 / immunity_loss_rate)
@@ -176,7 +191,6 @@ def analyze_and_save_batch(
     exclusions: Mapping[str, Sequence[str]],
     t_wave_multiplier: float,
 ) -> tuple[dict, dict]:
-    """Analyze each role's saved trajectories and write wave JSON and CSV."""
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     all_records, summaries = {}, {}
