@@ -1,0 +1,92 @@
+{
+  "tau": 2.5,
+  "graph_count": 10,
+  "graph_size": 1000,
+  "seed": 2026,
+  "initial_infected_fraction": 0.05,
+  "time_step": 0.1,
+  "max_time": 100,
+  "simulation_engine": "continuous_time_gillespie",
+  "recovery_rate_mu": 1.0,
+  "smoothing": {
+    "savitzky_golay": {
+      "method": "savitzky_golay_deg3",
+      "requested_window": 20,
+      "effective_window": 21,
+      "physical_window": 2.1
+    },
+    "splines": {
+      "method": "penalized_cubic_bsplines",
+      "knot_placement": "exp",
+      "alpha": 1.0,
+      "n_splines": 50,
+      "q": 0.6,
+      "t_wave": 8.142857142857142,
+      "t_trans": 16.285714285714285,
+      "use_sqrt_transform": true
+    }
+  },
+  "degree_sequence_shared_by_batch": true,
+  "degree_parameters": {
+    "graph_size": 1000,
+    "degree_sum": 4552,
+    "degree_squared_sum": 115464,
+    "degree_cubed_sum": 23266750,
+    "mean_degree": 4.552,
+    "second_degree_moment": 115.464,
+    "third_degree_moment": 23266.75,
+    "lambda_reference": 0.08208309290248125
+  },
+  "lambda_rate": 0.65,
+  "lambda_source": "cli_supplied",
+  "lambda_reference_value_before_factor_two": 0.08208309290248125,
+  "lambda_rule": "supplied via CLI (--lambda-rate)",
+  "eta_rate": 0.14,
+  "eta_source": "cli_supplied",
+  "eta_rule": "supplied via CLI (--eta-rate)",
+  "plot_format": "One PNG per graph (original in blue, Savitzky-Golay degree 3 in red, penalized cubic B-splines in green)",
+  "matplotlib_version": "3.10.9",
+  "plots": [
+    {
+      "graph": 1,
+      "plot": "tau_2_5_eta_0.14_graph_01.png"
+    },
+    {
+      "graph": 2,
+      "plot": "tau_2_5_eta_0.14_graph_02.png"
+    },
+    {
+      "graph": 3,
+      "plot": "tau_2_5_eta_0.14_graph_03.png"
+    },
+    {
+      "graph": 4,
+      "plot": "tau_2_5_eta_0.14_graph_04.png"
+    },
+    {
+      "graph": 5,
+      "plot": "tau_2_5_eta_0.14_graph_05.png"
+    },
+    {
+      "graph": 6,
+      "plot": "tau_2_5_eta_0.14_graph_06.png"
+    },
+    {
+      "graph": 7,
+      "plot": "tau_2_5_eta_0.14_graph_07.png"
+    },
+    {
+      "graph": 8,
+      "plot": "tau_2_5_eta_0.14_graph_08.png"
+    },
+    {
+      "graph": 9,
+      "plot": "tau_2_5_eta_0.14_graph_09.png"
+    },
+    {
+      "graph": 10,
+      "plot": "tau_2_5_eta_0.14_graph_10.png"
+    }
+  ],
+  "graph_batch_directory": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/final_experiment_architeture /smoothing_tester_results/tau_2_5/graphs"
+}

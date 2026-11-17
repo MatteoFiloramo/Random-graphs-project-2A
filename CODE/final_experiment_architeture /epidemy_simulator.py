@@ -1,22 +1,26 @@
-"""Discrete-time SIRS simulation on a fixed undirected graph represented by
-sparse adjacency lists (one neighbor-ID list per vertex).
+"""Continuous-time SIRS simulation (Gillespie SSA) on a fixed undirected graph
+represented by sparse adjacency lists (one neighbor-ID list per vertex).
 
-At each step, susceptible vertices are exposed to infected neighbours from
-the start of that step; each edge transmits independently with probability
-lambda. Existing infected vertices then recover with probability one, and
-existing recovered vertices lose immunity independently with probability mu.
-New infections do not recover in the same step. The returned time series
-contains infection percentages from time 0 through extinction or the time cap.
+Each infected vertex transmits along each edge to a susceptible neighbor as an
+independent Poisson process with rate lambda, recovers to the temporarily
+immune state at rate mu (default 1.0), and recovered vertices lose immunity
+at rate eta. The continuous trajectory is sampled on the integer grid
+0, 1, ..., max_time for downstream wave and calibration analysis.
 """
 
 from __future__ import annotations
 
 import html
 import json
+import math
 import random
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
+try:
+    from .smoothing_splines import smooth_trajectory_dict_splines
+except ImportError:
+    from smoothing_splines import smooth_trajectory_dict_splines
 
 def _normalize_graph(
     graph: Mapping | Sequence[Iterable[int]],
@@ -64,35 +68,120 @@ def _normalize_graph(
     return adjacency
 
 
+class _GillespieSIRSState:
+    """Maintain S/I/R compartments and active I->S edges with O(1) random picks."""
+
+    def __init__(self, adjacency: list[tuple[int, ...]], infected_nodes: set[int]) -> None:
+        n = len(adjacency)
+        self.adjacency = adjacency
+        # 0 = Susceptible (S), 1 = Infected (I), 2 = Temporarily Immune (R)
+        self.state = [0] * n
+        self.infected: list[int] = []
+        self.infected_pos: dict[int, int] = {}
+        self.recovered: list[int] = []
+        self.recovered_pos: dict[int, int] = {}
+        self.active_edges: list[tuple[int, int]] = []
+        self.edge_pos: dict[tuple[int, int], int] = {}
+
+        for u in infected_nodes:
+            self.state[u] = 1
+            self._add_infected(u)
+
+        for u in self.infected:
+            for v in adjacency[u]:
+                if self.state[v] == 0:
+                    self._add_edge((u, v))
+
+    def _add_infected(self, u: int) -> None:
+        self.infected_pos[u] = len(self.infected)
+        self.infected.append(u)
+
+    def _remove_infected(self, u: int) -> None:
+        idx = self.infected_pos.pop(u)
+        last = self.infected.pop()
+        if idx < len(self.infected):
+            self.infected[idx] = last
+            self.infected_pos[last] = idx
+
+    def _add_recovered(self, u: int) -> None:
+        self.recovered_pos[u] = len(self.recovered)
+        self.recovered.append(u)
+
+    def _remove_recovered(self, u: int) -> None:
+        idx = self.recovered_pos.pop(u)
+        last = self.recovered.pop()
+        if idx < len(self.recovered):
+            self.recovered[idx] = last
+            self.recovered_pos[last] = idx
+
+    def _add_edge(self, edge: tuple[int, int]) -> None:
+        self.edge_pos[edge] = len(self.active_edges)
+        self.active_edges.append(edge)
+
+    def _remove_edge(self, edge: tuple[int, int]) -> None:
+        idx = self.edge_pos.pop(edge)
+        last = self.active_edges.pop()
+        if idx < len(self.active_edges):
+            self.active_edges[idx] = last
+            self.edge_pos[last] = idx
+
+    def infect(self, v: int) -> None:
+        """Transition v: S -> I."""
+        self.state[v] = 1
+        self._add_infected(v)
+        for w in self.adjacency[v]:
+            st = self.state[w]
+            if st == 1:
+                self._remove_edge((w, v))
+            elif st == 0:
+                self._add_edge((v, w))
+
+    def recover(self, u: int) -> None:
+        """Transition u: I -> R."""
+        self.state[u] = 2
+        self._remove_infected(u)
+        self._add_recovered(u)
+        for w in self.adjacency[u]:
+            if self.state[w] == 0:
+                self._remove_edge((u, w))
+
+    def lose_immunity(self, r: int) -> None:
+        """Transition r: R -> S."""
+        self.state[r] = 0
+        self._remove_recovered(r)
+        for w in self.adjacency[r]:
+            if self.state[w] == 1:
+                self._add_edge((w, r))
+
+
 def simulate_sirs(
     graph: Mapping | Sequence[Iterable[int]],
     infection_rate: float,
     immunity_loss_rate: float,
     initial_infected: int | None = None,
     initial_infected_fraction: float = 0.2,
-    max_time: int = 10_000,
+    time_step: float = 1.0,
+    max_time: float | int = 1_000,
     seed: int | None = None,
+    recovery_rate: float = 1.0,
 ) -> dict:
-    """Simulate a synchronous SIRS process and return a structured result.
-
-    ``initial_infected`` is a node count. If omitted, the count is the nearest
-    integer to ``initial_infected_fraction * graph_size`` (at least one for a
-    nonempty graph). Infection and immunity-loss rates are per-step
-    probabilities in [0, 1]. Existing infected vertices recover after one
-    time unit with probability one.
-    """
-    if not 0 <= infection_rate <= 1:
-        raise ValueError("infection_rate must be a probability in [0, 1]")
-    if not 0 <= immunity_loss_rate <= 1:
-        raise ValueError("immunity_loss_rate must be a probability in [0, 1]")
+    if infection_rate < 0 or not math.isfinite(infection_rate):
+        raise ValueError("infection_rate must be a finite non-negative rate")
+    if recovery_rate <= 0 or not math.isfinite(recovery_rate):
+        raise ValueError("recovery_rate must be a finite positive rate")
+    if immunity_loss_rate < 0 or not math.isfinite(immunity_loss_rate):
+        raise ValueError("immunity_loss_rate must be a finite non-negative rate")
     if not 0 <= initial_infected_fraction <= 1:
         raise ValueError("initial_infected_fraction must be in [0, 1]")
-    if not 0 <= max_time <= 10_000:
+    if not math.isfinite(max_time) or not 0 <= max_time <= 10_000:
         raise ValueError("max_time must be between 0 and 10,000")
+    if not math.isfinite(time_step) or time_step <= 0:
+        raise ValueError("time_step must be a finite positive number")
 
     adjacency = _normalize_graph(graph)
     graph_size = len(adjacency)
     nodes = range(graph_size)
+
     if initial_infected is None:
         infected_count = int(initial_infected_fraction * graph_size + 0.5)
         if graph_size and initial_infected_fraction > 0:
@@ -101,44 +190,78 @@ def simulate_sirs(
         infected_count = int(initial_infected)
         if infected_count != initial_infected or not 0 <= infected_count <= graph_size:
             raise ValueError("initial_infected must be an integer between 0 and graph size")
+
     rng = random.Random(seed)
-    infected = set(rng.sample(nodes, infected_count))
-    recovered: set[int] = set()
-    susceptible = set(nodes) - infected
+    initial_set = set(rng.sample(nodes, infected_count))
+    sim = _GillespieSIRSState(adjacency, initial_set)
 
-    times = [0]
-    percentages = [100.0 * len(infected) / graph_size if graph_size else 0.0]
-    for time in range(1, max_time + 1):
-        newly_infected = set()
-        for vertex in susceptible:
-            infected_neighbours = sum(neighbour in infected for neighbour in adjacency[vertex])
-            if infected_neighbours:
-                probability = 1.0 - ((1.0 - infection_rate) ** infected_neighbours)
-                if rng.random() < probability:
-                    newly_infected.add(vertex)
+    t = 0.0
+    sample_idx = 1
+    next_sample_time = round(sample_idx * time_step, 10)
+    times = [0.0]
+    percentages = [100.0 * len(sim.infected) / graph_size if graph_size else 0.0]
+    extinction_time: float | None = 0.0 if not sim.infected else None
+    max_time_f = float(max_time)
 
-        # Transition synchronously: today's infecteds recover, today's
-        # recovereds may lose immunity, and new infecteds remain infected.
-        lose_immunity = {
-            vertex for vertex in recovered if rng.random() < immunity_loss_rate
-        }
-        susceptible = (susceptible - newly_infected) | lose_immunity
-        recovered = (recovered - lose_immunity) | infected
-        infected = newly_infected
+    while sim.infected and t < max_time_f:
+        rate_inf = infection_rate * len(sim.active_edges)
+        rate_rec = recovery_rate * len(sim.infected)
+        rate_imm = immunity_loss_rate * len(sim.recovered)
+        total_rate = rate_inf + rate_rec + rate_imm
 
-        times.append(time)
-        percentages.append(100.0 * len(infected) / graph_size if graph_size else 0.0)
-        if not infected:
+        if total_rate <= 0.0:
+            break
+
+        u1 = rng.random()
+        while u1 == 0.0:
+            u1 = rng.random()
+        dt = -math.log(u1) / total_rate
+        t_next = t + dt
+
+        # Campiona tutti i punti della griglia time_step attraversati prima dell'evento
+        sample_limit = min(max_time_f, t_next)
+        current_pct = 100.0 * len(sim.infected) / graph_size
+        while next_sample_time <= sample_limit + 1e-12:
+            times.append(next_sample_time)
+            percentages.append(current_pct)
+            sample_idx += 1
+            next_sample_time = round(sample_idx * time_step, 10)
+
+        if t_next > max_time_f:
+            break
+
+        t = t_next
+        threshold = rng.random() * total_rate
+        if threshold < rate_inf:
+            _, target = sim.active_edges[rng.randrange(len(sim.active_edges))]
+            sim.infect(target)
+        elif threshold < rate_inf + rate_rec:
+            node = sim.infected[rng.randrange(len(sim.infected))]
+            sim.recover(node)
+        else:
+            node = sim.recovered[rng.randrange(len(sim.recovered))]
+            sim.lose_immunity(node)
+
+        if not sim.infected:
+            extinction_time = t
+            if next_sample_time <= max_time_f + 1e-12:
+                times.append(next_sample_time)
+                percentages.append(0.0)
             break
 
     return {
         "times": times,
         "infection_percentages": percentages,
+        "extinction_time": extinction_time,
         "parameters": {
+            "lambda": infection_rate,
+            "mu_recovery": recovery_rate,
+            "eta_immunity_loss": immunity_loss_rate,
             "infection_rate_lambda": infection_rate,
-            "healing_rate": 1,
+            "healing_rate": recovery_rate,
             "immunity_loss_rate_mu": immunity_loss_rate,
-            "max_time": max_time,
+            "time_step": float(time_step),
+            "max_time": max_time_f,
             "seed": seed,
         },
         "graph_size": graph_size,
@@ -239,9 +362,25 @@ def save_trajectory(
     role: str,
     graph_id: str,
     extensive_generation: bool,
+    time_step: float | None = None,
+    spline_alpha: float | None = 0.5,
+    n_splines: int = 28,
+    spline_q: float = 0.75,
+    spline_knot_placement: str = "exp",
+    use_sqrt_transform: bool = True,
 ) -> dict:
-    """Save one discrete SIRS trajectory as JSON and, when requested, PNG."""
-    enriched = format_trajectory(result, role=role, graph_id=graph_id)
+    """Save one continuous-time SIRS trajectory as JSON and, when requested, PNG."""
+    enriched = format_trajectory(
+        result,
+        role=role,
+        graph_id=graph_id,
+        time_step=time_step,
+        spline_alpha=spline_alpha,
+        n_splines=n_splines,
+        spline_q=spline_q,
+        spline_knot_placement=spline_knot_placement,
+        use_sqrt_transform=use_sqrt_transform,
+    )
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"{graph_id}_trajectory.json"
@@ -252,21 +391,36 @@ def save_trajectory(
     return enriched
 
 
-def format_trajectory(result: Mapping, *, role: str, graph_id: str) -> dict:
-    """Add counts, fractions, status, and run identifiers to simulator output."""
-    times = list(result["times"])
+def format_trajectory(
+    result: Mapping,
+    *,
+    role: str,
+    graph_id: str,
+    time_step: float | None = None,
+    spline_alpha: float | None = 0.5,
+    n_splines: int = 28,
+    spline_q: float = 0.75,
+    spline_knot_placement: str = "exp",
+    use_sqrt_transform: bool = True,
+) -> dict:
+    """Add counts, fractions, status, run identifiers, and spline smoothing to simulator output."""
+    times = [float(t) for t in result["times"]]
     n = int(result["graph_size"])
     percentages = list(result["infection_percentages"])
+    dt = float(time_step if time_step is not None else result["parameters"].get("time_step", 1.0))
+    max_time = float(result["parameters"]["max_time"])
+
     extinction_time = result.get("extinction_time")
     if extinction_time is None and percentages and percentages[-1] == 0:
-        extinction_time = times[-1]
+        extinction_time = float(times[-1])
     if extinction_time is not None:
-        sample_count = int(result["parameters"]["max_time"]) + 1
+        sample_count = round(max_time / dt) + 1
         while len(times) < sample_count:
-            times.append(times[-1] + 1)
+            times.append(round(len(times) * dt, 10))
             percentages.append(0.0)
     counts = [round(float(value) * n / 100) for value in percentages]
-    return {
+
+    formatted = {
         **result,
         "times": times,
         "infection_percentages": percentages,
@@ -274,39 +428,51 @@ def format_trajectory(result: Mapping, *, role: str, graph_id: str) -> dict:
         "role": role,
         "graph_id": graph_id,
         "infected_counts": counts,
-        "infected_fractions": [count / n for count in counts],
+        "infected_fractions": [count / n if n else 0.0 for count in counts],
         "extinction_time": extinction_time,
         "status": "extinct" if extinction_time is not None else "time_cap",
         "parameters": {
             **result["parameters"],
             "initial_infected_fraction": result["initial_infected_fraction"],
             "time_samples": len(times),
-            "time_step": 1,
+            "time_step": dt,
         },
     }
-
+    if spline_alpha is None:
+        return formatted
+    return smooth_trajectory_dict_splines(
+        formatted,
+        alpha=spline_alpha,
+        n_splines=n_splines,
+        q=spline_q,
+        knot_placement=spline_knot_placement,
+        use_sqrt_transform=use_sqrt_transform,
+    )
+    
 
 def plot_trajectory_png(result: Mapping, path: str | Path, *, title: str) -> None:
-    """Render a labeled discrete SIRS trajectory directly to PNG with Matplotlib."""
+    """Render a labeled continuous-time SIRS trajectory directly to PNG."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     parameters = result["parameters"]
+    recovery = parameters.get("mu_recovery", parameters.get("healing_rate", 1.0))
     values = result["infected_fractions"]
     figure, axis = plt.subplots(figsize=(10, 6), constrained_layout=True)
     axis.plot(result["times"], values, color="#c0392b")
     axis.set_title(title)
-    axis.set_xlabel("Time step")
+    axis.set_xlabel("Time (units)")
     axis.set_ylabel("Infected fraction")
     axis.set_xlim(0, max(1, result["times"][-1]))
     axis.set_ylim(0, 1)
     axis.grid(True, color="#e4e9ee")
     figure.suptitle(
         f"N={result['graph_size']}; lambda={parameters['infection_rate_lambda']}; "
+        f"mu (recovery)={recovery}; "
         f"eta (immunity loss)={parameters['immunity_loss_rate_mu']}; "
-        f"recovery probability=1; initial infected="
+        f"initial infected="
         f"{result['initial_infected_count']}/{result['graph_size']} "
         f"({result['initial_infected_fraction']:.1%})",
         fontsize=9,
@@ -319,7 +485,6 @@ def plot_trajectory_png(result: Mapping, path: str | Path, *, title: str) -> Non
 
 if __name__ == "__main__":
     import argparse
-    import json
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -328,9 +493,11 @@ if __name__ == "__main__":
         help="JSON adjacency list (array of neighbour arrays); legacy keyed objects are also accepted",
     )
     parser.add_argument("lambda_rate", type=float)
-    parser.add_argument("mu_rate", type=float)
+    parser.add_argument("eta_rate", type=float)
+    parser.add_argument("--recovery-rate", type=float, default=1.0)
     parser.add_argument("--initial-infected", type=int)
-    parser.add_argument("--max-time", type=int, default=10_000)
+    parser.add_argument("--time-step", type=float, default=1.0)
+    parser.add_argument("--max-time", type=int, default=1_000)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--plot", type=Path, default=Path("infection_curve.svg"))
     args = parser.parse_args()
@@ -338,10 +505,13 @@ if __name__ == "__main__":
     result = simulate_sirs(
         adjacency_data,
         args.lambda_rate,
-        args.mu_rate,
+        args.eta_rate,
         initial_infected=args.initial_infected,
+        time_step=args.time_step,
         max_time=args.max_time,
         seed=args.seed,
+        recovery_rate=args.recovery_rate,
     )
     plot_infection_curve(result, args.plot, graph_name=args.adjacency_json.name)
     print(json.dumps(result, indent=2))
+

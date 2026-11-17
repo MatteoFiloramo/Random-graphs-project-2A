@@ -1,11 +1,11 @@
 {
   "component_sizes": [
-    1000
+    5000
   ],
   "component_relative_sizes": [
     1.0
   ],
-  "accepted_swaps": 8265,
-  "proposal_attempts": 8315,
-  "rejected_proposals": 50
+  "accepted_swaps": 41791,
+  "proposal_attempts": 41865,
+  "rejected_proposals": 74
 }

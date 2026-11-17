@@ -1,57 +1,42 @@
-"""Smoothing, landmark detection, and second-wave ratio from run trajectories."""
+"""Landmark detection and second-wave ratio from pre-smoothed run trajectories."""
 
 from __future__ import annotations
 
-import math
-import statistics
 import csv
 import json
+import math
 from collections import Counter
 from pathlib import Path
 from typing import Mapping, Sequence
 
 
-def _window_for(rate: float, supplied: int | None) -> tuple[int, str]:
-    if supplied is not None:
-        if not isinstance(supplied, int) or supplied <= 0:
-            raise ValueError("smoothing_window must be a positive integer")
-        # Forces a window to odd to guarantee that the smoothed values are aligned with the original sample times
-        window = supplied if supplied % 2 != 0 else supplied + 1
-        return window, "supplied"
-    
-    derived = max(1, math.floor(0.2 * (1.0 / rate + 1.0)))
-    # Forces a window to odd 
-    window = derived if derived % 2 != 0 else derived + 1
-    return window, "derived"
+PEAK_NEIGHBOR_TIME_UNITS = 2.0
+SEARCH_WINDOW_IN_T_WAVE = 2.2        # Last trough m_i must satisfy t(m_i) <= 2.2 * T_wave
+EARLY_STOP_RISE = 0.05               # Stop early if y(M_i) - y(m_i) >= 5% of population (0.05)
+MIN_RELATIVE_PROMINENCE = 0.02       # Ignore micro-ripples smaller than 2% of first-wave height
 
 
-def centered_moving_average(
-    values: Sequence[float], window: int
-) -> tuple[list[float], list[float]]:
-    """Return edge-adjusted moving averages and their aligned sample times.
+def _infer_time_step(times: Sequence[float], params: Mapping) -> float:
+    if "time_step" in params and float(params["time_step"]) > 0:
+        return float(params["time_step"])
+    if len(times) >= 2:
+        dt = float(times[1]) - float(times[0])
+        if math.isfinite(dt) and dt > 0:
+            return dt
+    return 1.0
 
-    Forces an odd window to perfectly align on the input sample times.
-    At either edge, averages the available samples while keeping the 
-    aligned time exactly on the integer center index.
-    """
-    if window <= 0:
-        raise ValueError("window must be positive")
-    if window % 2 == 0:
-        window += 1
-        
-    if not values:
-        return [], []
-        
-    half = window // 2
-    smoothed, aligned_times = [], []
-    
-    for center in range(len(values)):
-        start = max(0, center - half)
-        stop = min(len(values), center + half + 1)
-        smoothed.append(sum(values[start:stop]) / (stop - start))
-        aligned_times.append(float(center)) # Mantiene l'indice intero originale
-        
-    return smoothed, aligned_times
+
+def _first_local_peak_index(values: Sequence[float], radius_samples: int) -> int | None:
+    """Return the first index that is a local maximum over +/- radius_samples."""
+    n = len(values)
+    for i in range(n):
+        left = max(0, i - radius_samples)
+        right = min(n - 1, i + radius_samples)
+        center = float(values[i])
+        window_slice = [float(values[j]) for j in range(left, right + 1)]
+        if center >= max(window_slice) and any(center > v for v in window_slice):
+            return i
+    return None
 
 
 def _stationary_points(values: Sequence[float]) -> tuple[list[int], list[int]]:
@@ -77,86 +62,140 @@ def analyze_trajectory(
     infection_rate: float,
     recovery_rate: float,
     immunity_loss_rate: float,
-    smoothing_window: int | None,
+    smoothing_window: int | None = None,
 ) -> dict:
+    """Detect landmarks (M0, P1, M1, P2) and second-wave ratio R on a spline-smoothed trajectory.
+
+    After P1, pairs consecutive local minima m_i (with t(m_i) <= 3 * T_wave) with the
+    next subsequent local maximum M_i (allowing M_i to occur after 3 * T_wave), records
+    each upward distance y(M_i) - y(m_i), stops immediately if a pair reaches >= 0.05
+    (5% of total population), and otherwise selects the largest recorded rise.
+    """
     if infection_rate <= 0 or recovery_rate <= 0 or immunity_loss_rate <= 0:
         raise ValueError("wave analysis requires positive lambda, mu, and eta")
     times = [float(t) for t in trajectory["times"]]
-    raw = [float(y) for y in trajectory["infected_fractions"]]
-    if len(times) != len(raw) or not raw:
+    smooth = [float(y) for y in trajectory["infected_fractions"]]
+    if len(times) != len(smooth) or not smooth:
         raise ValueError("trajectory must have equally sized, nonempty times and values")
-    if any(not math.isfinite(x) for x in raw):
+    if any(not math.isfinite(x) for x in smooth):
         raise ValueError("trajectory contains non-finite infected values")
-    window, window_source = _window_for(infection_rate, smoothing_window)
-    smooth, aligned = centered_moving_average(raw, window)
-    
-    residuals = [x - y for x, y in zip(raw, smooth)]
-    sigma = statistics.pstdev(residuals) if residuals else 0.0
-    maxima, minima = _stationary_points(smooth)
-    
+
+    params = trajectory.get("parameters", {})
+    time_step = _infer_time_step(times, params)
+
+    t_wave = (1.0 / float(recovery_rate)) + (1.0 / float(immunity_loss_rate))
+    t_limit = SEARCH_WINDOW_IN_T_WAVE * t_wave
+
+    spline_alpha = params.get("spline_alpha")
+    n_splines = params.get("n_splines")
+    spline_q = params.get("spline_q")
+    spline_desc = (
+        f"B-splines (alpha={spline_alpha}, n={n_splines}, q={spline_q})"
+        if spline_alpha is not None
+        else "penalized_cubic_bsplines"
+    )
     result = {
-        "smoothing_window": window,
-        "smoothing_window_source": window_source,
-        "smoothing_std_convention": "population standard deviation of raw minus smoothed values",
-        "residual_pairing": "raw and smoothed vectors paired by sample index",
-        "time_alignment": "centered exactly on integer indices; window is forced to be odd",
+        "smoothing_method": params.get("smoothing_method", "penalized_cubic_bsplines"),
+        "smoothing_window": spline_desc,
+        "smoothing_window_source": "penalized_cubic_bsplines",
+        "t_wave": t_wave,
+        "trough_search_horizon_from_zero": t_limit,
         "smoothed_values": smooth,
-        "smoothed_times": aligned,
-        "residual_sigma": sigma,
+        "smoothed_times": times,
+        "residual_sigma": 0.0,
         "landmarks": {},
-        "prominence_threshold": 3.0 * sigma,
+        "prominence_threshold": 0.0,
         "second_wave_status": "no_first_peak",
         "R": 0.0,
     }
-    
-    if not maxima:
+
+    radius = max(1, int(round(PEAK_NEIGHBOR_TIME_UNITS / time_step)))
+    p1 = _first_local_peak_index(smooth, radius)
+    if p1 is None or p1 == 0:
+        result["second_wave_status"] = (
+            "trajectory_extinct" if trajectory.get("extinction_time") is not None
+            else "no_first_peak"
+        )
         return result
-    first_peak = maxima[0]
-    before = [index for index in minima if index < first_peak]
-    after = [index for index in minima if index > first_peak]
-    if not before or not after:
+
+    maxima, minima = _stationary_points(smooth)
+    m0 = 0
+    raw_y0 = trajectory.get(
+        "initial_infected_fraction",
+        params.get("initial_infected_fraction", smooth[m0]),
+    )
+    y0 = float(raw_y0) if raw_y0 is not None else smooth[m0]
+    first_height = smooth[p1] - y0
+    landmarks = {
+        "M0": {"index": m0, "time": times[m0], "value": y0},
+        "P1": _landmark(p1, times, smooth),
+    }
+
+    if first_height <= 1e-4:
+        result["landmarks"] = landmarks
+        result["second_wave_status"] = (
+            "trajectory_extinct" if trajectory.get("extinction_time") is not None
+            else "nonpositive_first_wave_height"
+        )
+        return result
+
+    prominence_threshold = MIN_RELATIVE_PROMINENCE * first_height
+    result["prominence_threshold"] = prominence_threshold
+
+    # Collect all local minima m_i after P1 whose time is <= 3 * T_wave,
+    # and all local maxima M_j after P1 across the trajectory (so the peak paired
+    # with the last trough before 3 * T_wave can lie after 3 * T_wave).
+    ext_time = trajectory.get("extinction_time")
+    max_active_time = float(ext_time) if ext_time is not None else float("inf")
+
+    troughs_after_p1 = [
+        idx for idx in minima
+        if idx > p1 and times[idx] <= t_limit and times[idx] <= max_active_time
+    ]
+    peaks_after_p1 = [
+        idx for idx in maxima
+        if idx > p1 and times[idx] <= max_active_time
+    ]
+
+    if not troughs_after_p1:
+        result["landmarks"] = landmarks
         result["second_wave_status"] = "missing_required_trough"
         return result
-        
-    m0 = before[-1]
-    p1 = first_peak
-    current_trough = after[0]
-    landmarks = {
-        "M0": _landmark(m0, aligned, smooth),
-        "P1": _landmark(p1, aligned, smooth),
-    }
-    second_peak = None
-    for peak in (index for index in maxima if index > p1):
-        troughs_between = [index for index in minima if current_trough < index < peak]
-        for trough in troughs_between:
-            if smooth[trough] < smooth[current_trough]:
-                current_trough = trough
-        prominence = smooth[peak] - smooth[current_trough]
-        if prominence > 3.0 * sigma:
-            second_peak = peak
+
+    candidate_waves: list[tuple[float, int, int]] = []
+    for m_idx in troughs_after_p1:
+        next_peaks = [p_idx for p_idx in peaks_after_p1 if p_idx > m_idx]
+        if not next_peaks:
+            continue
+        peak_idx = next_peaks[0]
+        rise = smooth[peak_idx] - smooth[m_idx]
+        candidate_waves.append((rise, m_idx, peak_idx))
+        if rise >= EARLY_STOP_RISE:
             break
-            
-    landmarks["M1"] = _landmark(current_trough, aligned, smooth)
-    result["landmarks"] = landmarks
-    
-    if second_peak is None:
+
+    if not candidate_waves:
+        landmarks["M1"] = _landmark(troughs_after_p1[-1], times, smooth)
+        result["landmarks"] = landmarks
         result["second_wave_status"] = (
             "trajectory_extinct" if trajectory.get("extinction_time") is not None
             else "no_significant_second_peak"
         )
         return result
-        
-    landmarks["P2"] = _landmark(second_peak, aligned, smooth)
-    prominence = smooth[second_peak] - smooth[current_trough]
-    landmarks["P2_prominence"] = prominence
-    first_height = smooth[p1] - smooth[m0]
-    second_height = prominence
-    
-    if first_height <= 0:
-        result["second_wave_status"] = "nonpositive_first_wave_height"
+
+    best_rise, best_m1, best_p2 = max(candidate_waves, key=lambda item: item[0])
+    landmarks["M1"] = _landmark(best_m1, times, smooth)
+    result["landmarks"] = landmarks
+
+    if best_rise <= prominence_threshold:
+        result["second_wave_status"] = (
+            "trajectory_extinct" if trajectory.get("extinction_time") is not None
+            else "no_significant_second_peak"
+        )
         return result
-        
-    result["R"] = second_height / first_height
+
+    landmarks["P2"] = _landmark(best_p2, times, smooth)
+    landmarks["P2_prominence"] = best_rise
+    result["R"] = best_rise / first_height
     result["second_wave_status"] = "significant_second_wave"
     return result
 
@@ -187,7 +226,7 @@ def analyze_and_save_batch(
     *,
     recovery_rate: float,
     immunity_loss_rate: float,
-    smoothing_window: int | None,
+    smoothing_window: int | None = None,
     exclusions: Mapping[str, Sequence[str]],
     t_wave_multiplier: float,
 ) -> tuple[dict, dict]:
@@ -200,12 +239,16 @@ def analyze_and_save_batch(
         for run in runs:
             parameters = run["parameters"]
             wave = analyze_trajectory(
-                run, infection_rate=parameters["infection_rate_lambda"],
-                recovery_rate=recovery_rate, immunity_loss_rate=immunity_loss_rate,
+                run,
+                infection_rate=parameters["infection_rate_lambda"],
+                recovery_rate=recovery_rate,
+                immunity_loss_rate=immunity_loss_rate,
                 smoothing_window=smoothing_window,
             )
             records.append({
-                "role": role, "graph_id": run["graph_id"], "wave": wave,
+                "role": role,
+                "graph_id": run["graph_id"],
+                "wave": wave,
                 "early_extinction": is_early_extinction(
                     run, recovery_rate, immunity_loss_rate, t_wave_multiplier
                 ),

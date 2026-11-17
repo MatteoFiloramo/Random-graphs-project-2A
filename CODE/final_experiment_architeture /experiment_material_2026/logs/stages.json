@@ -1,26 +1,26 @@
 {
   "graph_generation": {
     "status": "complete",
-    "updated_at": "2026-10-23T14:02:13.100667+00:00"
+    "updated_at": "2026-11-17T11:56:54.125897+00:00"
   },
   "calibration": {
     "status": "complete",
-    "updated_at": "2026-10-23T14:02:39.967525+00:00"
+    "updated_at": "2026-11-17T12:18:07.641952+00:00"
   },
   "final_simulations": {
     "status": "complete",
-    "updated_at": "2026-10-23T14:02:57.471271+00:00"
+    "updated_at": "2026-11-17T12:19:10.913596+00:00"
   },
   "wave_analysis": {
     "status": "complete",
-    "updated_at": "2026-10-23T14:02:58.929899+00:00"
+    "updated_at": "2026-11-17T12:19:12.757415+00:00"
   },
   "statistics": {
     "status": "complete",
-    "updated_at": "2026-10-23T14:02:58.933052+00:00"
+    "updated_at": "2026-11-17T12:19:12.759890+00:00"
   },
   "report": {
     "status": "complete",
-    "updated_at": "2026-10-23T14:02:59.310601+00:00"
+    "updated_at": "2026-11-17T12:19:13.123794+00:00"
   }
 }

@@ -137,23 +137,20 @@ def write_results_pdf(path, report: Mapping, overlay_path) -> None:
     ))
     story += [Spacer(1, 4 * mm), Paragraph("Methods and scope", styles["Heading1"])]
     story.append(Paragraph(
-        "The process uses the existing synchronous discrete-time SIRS simulator on a fixed "
-        "simple undirected graph. Each infected-susceptible edge transmits independently "
-        "with probability lambda per step; infected vertices recover after one step, and "
-        "recovered vertices lose immunity independently with probability eta per step. "
-        "Infection trajectories are sampled once per time step. A second wave is recorded when its smoothed "
-        "prominence exceeds three population standard deviations of the smoothing residuals; "
-        "R is the second peak's height above its preceding trough divided by the first peak's "
-        "height above its preceding trough. Residuals pair the equal-length raw and smoothed "
-        "vectors by sample index; the separately reported smoothed times retain the centered "
-        "half-sample alignment for even windows. Early extinction means infection reaches zero before "
-        f"T_wave={config['t_wave_multiplier']:.6g}(1/mu+1/eta). Part B bootstraps the mean-R "
+        "The process uses the continuous-time Gillespie stochastic simulation algorithm (SSA) "
+        "for SIRS dynamics on a fixed simple undirected graph. Each active infected-susceptible "
+        "edge transmits as an independent Poisson process with rate lambda, infected vertices "
+        "recover at rate mu, and recovered vertices lose immunity at rate eta. Trajectories are "
+        "sampled on a regular grid with step dt and smoothed via penalized cubic B-splines "
+        "(with variance-stabilizing square-root transform and concentrated knot placement). "
+        "After the first peak P1, candidate second waves are evaluated across all local troughs "
+        "m_i within t <= 3 * T_wave paired with their subsequent local peaks M_i, selecting the "
+        "maximum upward rise y(M_i) - y(m_i). A significant second wave is recorded when this "
+        "rise exceeds 2% of the first-wave height; R is defined as (y(P2) - y(M1)) / (y(P1) - y0), "
+        "where y0 is the initial infected fraction. Early extinction means infection reaches zero "
+        f"before T_wave={config['t_wave_multiplier']:.6g}(1/mu+1/eta). Part B bootstraps the mean-R "
         "difference both across all analyzed runs (with R=0 when no significant second peak is found) "
-        "and across the subset with R>0. "
-        "Calibration outliers are excluded as listed above. "
-        "The graph-chain length is 5|E| proposals per sample; this is not evidence that the "
-        "finite chain has mixed adequately. The mean-field ODE/eigenvalue validation in "
-        "Experimental Protocol Section 7 is outside this project phase.", styles["BodyText"]
+        "and across the subset with R>0. ", styles["BodyText"]
     ))
     story += [PageBreak(), Paragraph("Per-run wave landmarks", styles["Heading1"])]
     story.append(Paragraph(

@@ -33,7 +33,20 @@ except ImportError:
 CODE_DIR = Path(__file__).resolve().parent
 DEFAULT_INPUT = CODE_DIR / "experiment_input.json"
 
-
+def _spline_kwargs(config: Mapping) -> dict:
+    """Extract optional spline smoothing parameters from experiment config."""
+    spline_cfg = config.get("spline_smoothing", {})
+    return {
+        "spline_alpha": spline_cfg.get("alpha", config.get("spline_alpha", 1.0)),
+        "n_splines": int(spline_cfg.get("n_splines", config.get("n_splines", 40))),
+        "spline_q": float(spline_cfg.get("q", config.get("spline_q", 0.62))),
+        "spline_knot_placement": str(
+            spline_cfg.get("knot_placement", config.get("spline_knot_placement", "exp"))
+        ),
+        "use_sqrt_transform": bool(
+            spline_cfg.get("use_sqrt_transform", config.get("use_sqrt_transform", True))
+        ),
+    }
 def _write_json(path: Path, value: Mapping) -> None:
     """Write one UTF-8 JSON record, replacing any previous version."""
     def make_json_safe(item):
@@ -73,16 +86,23 @@ def validate_input(config: Mapping) -> dict:
             raise ValueError(f"model_roles.{role} requires a model_id and tau > 1")
     params = config["parameters"]
     pivot_rate = float(params["pivot"]["lambda"])
-    if not math.isfinite(pivot_rate) or not 0 < pivot_rate <= 1:
-        raise ValueError("parameters.pivot.lambda must be a per-step probability in (0, 1]")
+    if not math.isfinite(pivot_rate) or not pivot_rate > 0:
+        raise ValueError("parameters.pivot.lambda must be a per-step probability in (0, +inf)")
     other_rate = params.get("other", {}).get("lambda")
-    if other_rate is not None and (not math.isfinite(float(other_rate)) or not 0 < float(other_rate) <= 1):
-        raise ValueError("parameters.other.lambda must be null or a probability in (0, 1]")
+    if other_rate is not None and (not math.isfinite(float(other_rate)) or not other_rate > 0):
+        raise ValueError("parameters.other.lambda must be a per-step probability in (0, +inf)")
     shared = params["shared"]
-    if float(shared["mu"]) != 1.0:
-        raise ValueError("the existing discrete simulator fixes the recovery probability mu at 1")
-    if not math.isfinite(float(shared["eta"])) or not 0 < float(shared["eta"]) <= 1:
-        raise ValueError("parameters.shared.eta must be an immunity-loss probability in (0, 1]")
+    if not math.isfinite(float(shared["mu"])) or float(shared["mu"]) <= 0:
+        raise ValueError("parameters.shared.mu must be a positive recovery rate")
+    if not math.isfinite(float(shared["eta"])) or float(shared["eta"]) <= 0:
+        raise ValueError("parameters.shared.eta must be a positive immunity-loss rate")
+    ###time_step logic
+    raw_dt = config.get("time_step", 1.0)
+    time_step = 1.0 if raw_dt is None else float(raw_dt)
+    if not math.isfinite(time_step) or time_step <= 0:
+        raise ValueError("time_step must be a finite positive number")
+    config["time_step"] = time_step
+    
     if not math.isfinite(float(config["initial_infected_fraction"])) or not 0 < float(config["initial_infected_fraction"]) <= 1:
         raise ValueError("initial_infected_fraction must be in (0, 1]")
     for name in ("simulation_time", "nodes_per_graph", "graphs_per_model", "bootstrap_resamples"):
@@ -100,6 +120,17 @@ def validate_input(config: Mapping) -> dict:
     if output.is_absolute() or ".." in output.parts or not output.parts:
         raise ValueError("output_directory must be a relative folder beside the input JSON")
     config["output_directory"] = output.as_posix()
+    spline_cfg = _spline_kwargs(config)
+    alpha = spline_cfg["spline_alpha"]
+    if alpha is not None and (not math.isfinite(float(alpha)) or float(alpha) < 0):
+        raise ValueError("spline alpha must be non-negative or null")
+    if spline_cfg["n_splines"] < 4:
+        raise ValueError("n_splines must be at least 4")
+    if not math.isfinite(spline_cfg["spline_q"]) or not 0 < spline_cfg["spline_q"] < 1:
+        raise ValueError("spline q must be strictly in (0, 1)")
+    if spline_cfg["spline_knot_placement"].strip().lower() not in ("exp", "const"):
+        raise ValueError("spline knot_placement must be 'exp' or 'const'")
+    config["spline_smoothing"] = spline_cfg
     return config
 
 
@@ -111,9 +142,13 @@ def _simulate_batch(
     phase: str,
     candidate: str = "",
 ) -> list[dict]:
-    """Call the existing discrete simulator on the graph batch for one role."""
+    """Call the continuous-time simulator and apply penalized spline smoothing."""
     runs = []
     eta = float(config["parameters"]["shared"]["eta"])
+    mu = float(config["parameters"]["shared"].get("mu", 1.0))
+    dt = float(config.get("time_step", 1.0))
+    spline_kwargs = _spline_kwargs(config)
+
     for sample in graphs:
         graph_id = f"graph_{int(sample['sample']):04d}"
         labels = [phase, role, graph_id]
@@ -121,12 +156,25 @@ def _simulate_batch(
             labels.append(candidate)
         seed = _seed(config["master_seed"], *labels)
         raw = epidemy_simulator.simulate_sirs(
-            sample["adjacency"], infection_rate=float(rate), immunity_loss_rate=eta,
+            sample["adjacency"],
+            infection_rate=float(rate),
+            immunity_loss_rate=eta,
+            recovery_rate=mu,
             initial_infected_fraction=float(config["initial_infected_fraction"]),
-            max_time=int(config["simulation_time"]) - 1, seed=seed,
+            time_step=dt,
+            max_time=float(config["simulation_time"]) - dt,
+            seed=seed,
         )
         raw["parameters"]["seed"] = seed
-        runs.append(epidemy_simulator.format_trajectory(raw, role=role, graph_id=graph_id))
+        runs.append(
+            epidemy_simulator.format_trajectory(
+                raw,
+                role=role,
+                graph_id=graph_id,
+                time_step=dt,
+                **spline_kwargs,
+            )
+        )
     return runs
 
 
@@ -175,7 +223,7 @@ def run_experiment(input_path: str | Path = DEFAULT_INPUT) -> Path:
             "matplotlib": importlib.metadata.version("matplotlib"),
             "reportlab": importlib.metadata.version("reportlab"),
         },
-        "model": "discrete-time SIRS from epidemy_simulator.simulate_sirs",
+        "model": "continuous-time SIRS (Gillespie SSA) from epidemy_simulator.simulate_sirs",
         "code_files_sha256": {
             name: hashlib.sha256((CODE_DIR / name).read_bytes()).hexdigest()
             for name in ("experiment.py", "epidemy_simulator.py", "graph_generator.py",
@@ -190,7 +238,7 @@ def run_experiment(input_path: str | Path = DEFAULT_INPUT) -> Path:
             "bootstrap_all_runs": bootstrap_seed,
             "bootstrap_nonzero_R": bootstrap_seed,
         },
-        "sample_interval": 1,
+        "sample_interval": config["time_step"],
         "stages": {},
     }
     _write_json(output / "manifest.json", manifest)
@@ -246,8 +294,12 @@ def run_experiment(input_path: str | Path = DEFAULT_INPUT) -> Path:
             role_dir = output / "epidemy_simulations" / role
             for run in runs:
                 epidemy_simulator.save_trajectory(
-                    run, role_dir, role=role, graph_id=run["graph_id"],
+                    run,
+                    role_dir,
+                    role=role,
+                    graph_id=run["graph_id"],
                     extensive_generation=config["extensive_generation"],
+                    spline_alpha=None
                 )
         _record_stage(output, manifest, "final_simulations", "complete")
 
