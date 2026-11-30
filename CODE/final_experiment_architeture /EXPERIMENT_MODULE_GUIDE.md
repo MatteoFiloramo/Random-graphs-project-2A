@@ -19,12 +19,51 @@ including time zero; for 100 samples the simulator is called through step 99.
 `output_directory` is a relative subfolder beside the input file. A run
 replaces that folder's previous contents.
 
+`t_wave_multiplier` is the single multiplier for both the second-peak search
+window and early-extinction deadline. Both are anchored at the first valid peak
+P1: the search ends at `t(P1) + t_wave_multiplier*T_wave`, where
+`T_wave = 1/mu + 1/eta`, and extinction strictly before that deadline is early.
+If extinction occurs without a valid P1, the trajectory is marked as an early
+extinction because no P1 anchor exists.
+
+The reported wave ratio `R` is set to zero for every early extinction, even if
+a temporary second-wave candidate was detected before extinction. In that
+case, the candidate ratio is retained separately as `detected_R`. A trajectory
+whose observation horizon does not establish the full search window has no
+valid `R` and is not treated as a zero-wave outcome.
+
 The workflow uses `epidemy_simulator.simulate_sirs`, the existing synchronous
 discrete-time process. The earlier duplicate `continuous_sirs.py` has been
 removed. The extensive flag creates graph and trajectory PNGs directly with
 Matplotlib in their module folders. The report contains the calibration
 overlay and tables, not the collection of individual graph and trajectory
 images. Both Part B bootstrap calculations use `master_seed` as their seed.
+
+The graph sampler starts from a Havel--Hakimi realization. It does not save
+that initialization as `graph_0000`; it advances the chain by `5|E|` proposals
+before saving `graph_0001`, then uses another `5|E|` proposals between saved
+graphs. There is no additional burn-in interval. Each proposal selects two
+distinct undirected edges uniformly without replacement and selects one of the
+two cross-pairings with probability one half. Proposals that would create a
+shared-endpoint switch, a self-loop, or a duplicate edge are rejected as
+self-transitions and remain in the proposal denominator.
+
+Each generated-graph `metadata.json` records the pooled switch acceptance rate
+(accepted switches divided by all proposals), connectivity counts, and the
+mean fraction of shared edges across adjacent saved graphs. It also records the
+lag-one sample autocorrelation of the resulting overlap-fraction sequence,
+centered by the full-series mean and normalized by the full-series sum of
+squared deviations.
+For 100 saved graphs, the overlap mean uses 99 adjacent pairs. These values are
+descriptive diagnostics for states spaced `5|E|` proposals apart; they do not
+establish that the chain has mixed or that the graph samples are independent.
+
+The batch-level metadata fields are
+sampling_diagnostics.switch_acceptance_rate,
+sampling_diagnostics.mean_fraction_shared_edges_between_consecutive_saved_graphs,
+and sampling_diagnostics.lag1_autocorrelation_of_shared_edge_fraction. Each
+per-graph component JSON also records its switch acceptance rate and overlap
+with the previous saved graph (undefined for the first saved sample).
 
 ## Module responsibilities
 
@@ -81,10 +120,14 @@ images. Both Part B bootstrap calculations use `master_seed` as their seed.
   adjacency mapping. Output: component vertex lists.
 - `generate_graphs(tau, n, m, output_dir, seed)`: generate the graph batch.
   The experiment calls it without `output_dir` so saving stays in the explicit
-  `save_graph_batch` call. Output: graph samples and batch metadata.
+  `save_graph_batch` call. Output: graph samples, per-sample acceptance and
+  adjacent-edge-overlap values, and batch diagnostics including mean overlap
+  and its lag-one autocorrelation.
 - `save_graph_batch(batch, output_dir, role, model_id, seed, render_png)`: save
   each graph, component data, batch metadata, and optional PNGs. Input: batch
-  from `generate_graphs` and a role output folder. Output: metadata summary.
+  from `generate_graphs` and a role output folder. Output: metadata summary
+  with sampler procedure, burn-in convention, acceptance and overlap
+  diagnostics, and connectivity summary.
 - `_save_graph_png(path, adjacency, graph_id)`: draw a graph directly to PNG
   with Matplotlib. Input: graph and destination. Output: PNG file.
 
@@ -139,17 +182,15 @@ images. Both Part B bootstrap calculations use `master_seed` as their seed.
 
 ### `wave_finder.py`
 
-- `_window_for(rate, supplied)`: select supplied or rate-derived smoothing
-  width. Input: transmission probability and optional width. Output: width and
-  source label.
-- `centered_moving_average(values, window)`: smooth values and retain aligned
-  sample times. Input: series and width. Output: smoothed series and times.
-- `_stationary_points(values)`: identify local maxima and minima. Input:
-  smoothed series. Output: index lists.
-- `analyze_trajectory(trajectory, infection_rate, recovery_rate,
-  immunity_loss_rate, smoothing_window)`: compute noise, landmarks, second
-  wave status, and R. Input: one trajectory and model rates. Output: wave
-  analysis record.
+- `_local_maximum_indices(values)`: identify strict local maxima and collapse
+  flat peak plateaus to one representative sample. Input: smoothed series.
+  Output: peak indices.
+- `analyze_trajectory(trajectory, *, infection_rate, recovery_rate,
+  immunity_loss_rate, smoothing_window, t_wave_multiplier=2.5)`: locate
+  P1, then compare each local maximum in the P1-anchored window with the global
+  minimum since P1. Select the largest rise and accept it at the inclusive 2%
+  first-wave threshold. An incomplete observation window has its own status.
+  Input: one trajectory and model rates. Output: wave analysis record.
 - `_landmark(index, times, values)`: package one landmark. Input: index and
   aligned series. Output: index/time/value record.
 - `is_early_extinction(trajectory, recovery_rate, immunity_loss_rate,
@@ -157,8 +198,9 @@ images. Both Part B bootstrap calculations use `master_seed` as their seed.
   Input: trajectory and shared threshold settings. Output: Boolean.
 - `analyze_and_save_batch(role_runs, output_dir, recovery_rate,
   immunity_loss_rate, smoothing_window, exclusions, t_wave_multiplier)`: run
-  wave analysis per role and save JSON/CSV/exclusion files. Input: final runs
-  and settings. Output: records and role summaries.
+  wave analysis per role and save JSON/CSV/exclusion
+  files. It raises an error if any observation window is incomplete. Input:
+  final runs and settings. Output: records and role summaries.
 
 ### `tester.py`
 

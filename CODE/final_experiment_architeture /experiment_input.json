@@ -2,12 +2,12 @@
   "schema_version": 1,
   "model_roles": {
     "pivot": {
-      "model_id": "tau_3.5",
-      "tau": 3.5
+      "model_id": "tau_3.1",
+      "tau": 3.1
     },
     "other": {
-      "model_id": "tau_2.5",
-      "tau": 2.5
+      "model_id": "tau_2.9",
+      "tau": 2.9
     }
   },
   "parameters": {
@@ -23,11 +23,11 @@
     }
   },
   "initial_infected_fraction": 0.01,
-  "t_wave_multiplier": 2.2,
+  "t_wave_multiplier": 2.5,
   "smoothing_window": null,
   "simulation_time": 100,
   "time_step": 0.1,
-  "nodes_per_graph": 5000,
+  "nodes_per_graph": 1000,
   "graphs_per_model": 100,
   "bootstrap_resamples": 10000,
   "master_seed": 2026,

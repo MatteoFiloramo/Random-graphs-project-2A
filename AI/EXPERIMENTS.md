@@ -16,7 +16,10 @@ Use IDs `EXP-001`, `EXP-002`, and so on.
 | EXP-004 | Repeat test_2 at higher lambda | Infected percentage and extinction time | Same graphs; lambda=0.6, mu=0.01, initial 1% | run | CODE/test_2/simulation_results_lambda_0_6/ |
 | EXP-005 | Repeat test_2 at higher immunity loss | Infected percentage at time cap | Same graphs; lambda=0.6, mu=0.05, initial 1% | run | CODE/test_2/simulation_results_lambda_0_6_mu_0_05/ |
 | EXP-006 | Repeat test_2 at intermediate immunity loss | Infected percentage and extinction time | Same graphs; lambda=0.6, mu=0.02, initial 1% | run; temporary outputs | /tmp/test_2_mu_0_02/ |
-| EXP-007 | Calibrated continuous-time SIRS wave comparison | Early extinction; all-run and positive-R mean comparisons | N=1,000; 100 graphs/model; lambda pivot=0.75, calibrated other=0.28; eta=0.1, mu=1; T_wave=22 | run; post-processed analyses | CODE/experiment_material_2026/ |
+| EXP-007 | Earlier calibrated continuous-time SIRS wave comparison | Early extinction; all-run and positive-R mean comparisons | N=1,000; 100 graphs/model; lambda pivot=0.75, calibrated other=0.28; eta=0.1, mu=1; T_wave=22 | historical; full outputs replaced by EXP-008 | Previous contents of CODE/final_experiment_architeture /experiment_material_2026/ are not retained |
+| EXP-008 | N=5,000 calibrated continuous-time SIRS wave comparison | Early extinction; all-run and positive-R mean R | N=5,000; 100 graphs/model; lambda pivot=1.39, calibrated other=0.69; eta=0.14, mu=1; T_wave cutoff=17.9143 | complete; audit found input/output mismatch | CODE/final_experiment_architeture /experiment_material_2026/ |
+| EXP-010 | Graph-chain overlap diagnostics and early-extinction R recoding | Switch acceptance; adjacent graph overlap; lag-1 overlap ACF; recoded R means | Saved N=1,000 and N=5,000 graph batches; 100 graphs per role | completed as read-only post-processing; no simulations rerun | DELIVERABLES/Report.tex; graph-generator metadata schema |
+| EXP-009 | Shared multiplier sensitivity for wave search and early extinction | Early-extinction status, second-wave status, R, and P2 delay | Existing N=5,000 trajectories; compare 2.2, 2.5, and 3.0 `T_wave` after P1 | planned; not run as an official reanalysis | Preserve EXP-008 artifacts; write any accepted reanalysis separately |
 
 ## Preliminary cross-experiment observations (2026-10-20)
 
@@ -186,6 +189,70 @@ Use IDs `EXP-001`, `EXP-002`, and so on.
 - **Claims not supported by the experiment:** It does not establish a tau effect, recurrent-wave behavior, continuous-time SIRS conclusions, independence/mixing of graph samples, or a statistically supported comparison between tau values.
 - **Decision or next experiment:** Compare curves and graph diagnostics descriptively; before making claims, address the continuous-time/discrete-time mismatch and run multiple epidemic seeds and graph batches.
 - **Related attempt, source, prompt, commit, or pull request:** `AI/PROMPTS/2026-10-20-matteo-sirs-simulator.md`.
+### EXP-008 — N=5,000 calibrated continuous-time SIRS wave comparison
+
+#### Before running
+
+- **Question or hypothesis:** Compare early-extinction frequency and the second-wave ratio between tau=3.5 (pivot) and tau=2.5 (other), after calibrating the other model's lambda to the pivot first-peak height.
+- **Plan source:** Reconstructed during the 2026-11-26 audit from experiment_input.json and manifest.json. No contemporaneous pre-run entry for this parameter set was found in AI/EXPERIMENTS.md.
+- **Graph or process model:** Continuous-time SIRS Gillespie simulation on simple undirected graphs. Each role has one sampled degree sequence; the 100 graph samples continue one degree-preserving edge-switch chain and are dependent.
+- **Observable or finite-size estimator:** Under the historical rule, early extinction strictly before 2.2(1/mu+1/eta) measured from time zero; spline-smoothed second-wave ratio R; Fisher exact test and two percentile-bootstrap comparisons (all R values and R>0 only).
+- **Sizes and parameter values:** N=5,000; lambda_pivot=1.39; lambda_other calibrated to 0.69; mu=1; eta=0.14; initial infected fraction 0.01; time step 0.1; max_time=99.9; 40 splines; alpha=1; exponential knot placement; square-root transform; input q=0.63.
+- **Number of repetitions:** 100 graph samples and 100 final epidemic trajectories per role.
+- **Sources of randomness:** Degree sampling and graph-switch proposals, initial infected selection and Gillespie events, calibration, and bootstrap.
+- **Seed rule:** Master seed 2026; graph and simulation seeds derived from SHA-256 labels; bootstrap seed 2026.
+- **Control, baseline, or null model:** Calibrate tau=2.5 infection rate against the tau=3.5 ensemble first-peak height.
+- **Stopping rule or runtime limit:** Simulate to max_time=99.9 or extinction; record on the 0.1 grid. Format extinct trajectories with zeros to the end of the grid.
+- **Code and planned output locations:** CODE/final_experiment_architeture /experiment.py; input and outputs in CODE/final_experiment_architeture /experiment_material_2026/.
+
+#### After running
+
+- **Date and environment:** 2026-11-17 run, per manifest timestamps; Python 3.10.20, Matplotlib 3.10.9, reportlab 5.1.0.
+- **Result:** The completed manifest records lambda_other=0.69. Part A: 0/100 early extinctions in each group; Fisher two-sided p=1. Part B1 (all runs): mean R=0.306448 for pivot and 0.135535 for other; difference 0.170913; 95% percentile-bootstrap interval [0.148128, 0.194253]. Part B2 (R>0) is numerically identical because all 200 runs have R>0.
+- **Uncertainty shown:** 100 trajectories per role. Graph samples share a degree sequence and are sequential states of one MCMC chain; adequate mixing and independence were not established. The bootstrap and Fisher calculation treat run outcomes as independent.
+- **Finite-size or boundary effects:** N=5,000 and observation horizon 99.9; results are finite-run and conditional on the selected parameters and wave detector.
+- **Validation result:** All stages are marked complete. Independent checks found 100 simple, symmetric, degree-preserving, connected graph files per role and 100 trajectories per role with 50 initial infections and 1,000 samples from 0 to 99.9. Means recomputed from wave_metrics.csv agree with statistics.json and the report's rounded N=5,000 table.
+- **Failures, warnings, or negative results:** Input and manifest specify spline q=0.63, while all final trajectory metadata records q=0.62; the report also says q=0.62. The saved statistics therefore cannot be reproduced from the declared input without resolving this mismatch. The manifest code_revision is 49c1773, while five of its hashed script blobs differ from that commit; the recorded script hashes do match the current files.
+- **Interpretation supported by the experiment:** Under the saved finite configuration and detector, the mean second-wave ratio is higher for the tau=3.5 group than for the tau=2.5 group, with the recorded bootstrap interval excluding zero.
+- **Claims not supported by the experiment:** The run does not establish a general asymptotic tau effect or prove that hubs cause the difference. The sampling dependence and unverified mixing limit the inferential interpretation.
+- **Decision or next experiment:** Align input and output smoothing settings; account for graph-chain dependence; and preserve the exact code revision and settings used for any rerun.
+- **Related attempt, source, prompt, or pull request:** ATT-002; DEC-006; SRC-001 and SRC-002; AI/PROMPTS/2026-11-26-matteo-project-audit.md.
+
+**Detector addendum (2026-11-26):** The saved wave metrics and statistics above were generated by the detector that preceded DEC-007, with the early-extinction cutoff measured from time zero. They are historical EXP-008 results and are not outputs of the revised global-minimum rule or the shared P1-anchored cutoff. In the prior detector's saved P2 timings, 53/100 pivot and 14/100 other delays exceeded 2.2 `T_wave`; 5/100 pivot delays exceeded 2.5 `T_wave`. These timings motivate a sensitivity check but are not a new experiment result. Temporary compatibility passes processed the 200 stored trajectories with the unified multiplier 2.5 without writing over EXP-008; they reported no incomplete windows and 0/100 early extinctions in each role. Formal comparisons are planned in EXP-009.
+
+### EXP-010 — Graph-chain overlap diagnostics and early-extinction R recoding
+
+- **Question:** What graph-sampling diagnostics are supported by the saved batches, and do Part B values change when all early extinctions are coded as R=0?
+- **Model/data:** Read the saved simple-graph batches and wave-analysis records for N=1,000 and N=5,000, with tau=3.5 (pivot) and tau=2.5 (other); no new graphs or epidemics were generated.
+- **Observables:** Pooled accepted switches / proposals; mean shared-edge fraction across the 99 adjacent pairs among 100 saved graphs; sample lag-one autocorrelation of that 99-value overlap series; early-extinction counts and all-run/positive-R summaries.
+- **Method:** Compute each overlap as |E_i intersection E_(i+1)|/|E|. Keep the overlap ACF descriptive; it is not an edge-wise ACF or proof of mixing. Recode R=0 for early extinctions in memory and recompute bootstrap and Fisher summaries using the saved seed and resample count. The archived wave-analysis files were not changed.
+- **Graph diagnostics:** N=1,000 pivot/other acceptance rates 0.992765/0.897628, mean overlap 0.004112/0.047287, and overlap ACF1 0.141497/0.059409. N=5,000 pivot/other acceptance rates 0.997951/0.984366, mean overlap 0.001117/0.007360, and overlap ACF1 -0.055827/0.046438.
+- **Exclusion finding:** Calibration record other/graph_0010 has t(P1)=4.5 versus median 2.0, exceeding the 2.0-unit tolerance. The later wave detector records P1=3.0, R=0.229223, and no early extinction; the two detectors' peak definitions differ and should be reconciled.
+- **R-recoding result:** At N=1,000, six of 13 early extinctions in tau=2.5 and one of 31 in tau=3.5 previously had R>0. After coding them zero, the excluded-run all-R means are 0.192776/0.272075 and the positive-R counts are 59/86. Including graph_0010 gives tau=2.5 n=100, mean R=0.271647, and 87 positive-R runs. Fisher p=0.003405 remains significant in either case; the all-run bootstrap intervals exclude zero and positive-R intervals include zero. N=5,000 has no early extinctions, so its means are unchanged.
+- **Limitations:** Graph states within batches are sequential and only have the chosen 5|E| spacing; acceptance and aggregate overlap statistics cannot establish stationarity or mixing. The saved N=5,000 q=0.62 metadata versus q=0.63 input mismatch remains unresolved.
+- **Related records:** ATT-005; DEC-009; SRC-003; AI/PROMPTS/2026-11-29-matteo-graph-diagnostics.md.
+
+### EXP-009 — Shared-multiplier sensitivity for wave search and early extinction
+
+#### Before running
+
+- **Question or hypothesis:** Determine how both early-extinction classifications and second-wave measurements change when the shared P1-anchored horizon uses 2.2, 2.5, or 3.0 `T_wave`.
+- **Graph or process model:** Reanalyze the existing continuous-time SIRS trajectories from EXP-008; do not generate new graphs or epidemic paths for this detector-sensitivity check.
+- **Observable or finite-size estimator:** Per-run early-extinction status, `second_wave_status`, `R`, and delay `t(P2)-t(P1)` where P2 is accepted; summarize status counts and role-specific R distributions at each shared multiplier.
+- **Sizes and parameter values:** Existing N=5,000, 100 trajectories per role, mu=1, eta=0.14, lambda_pivot=1.39, lambda_other=0.69, and initial fraction 0.01. The saved trajectory metadata records q=0.62 while the input/manifest record q=0.63; the working input uses `t_wave_multiplier=2.5` while the saved manifest records 2.2. Resolve the input/manifest differences before treating this as an official reanalysis.
+- **Number of repetitions:** Reuse the 100 stored trajectories per role at each of the three multipliers.
+- **Sources of randomness:** None added; all parameter settings and stochastic paths are held fixed across detector windows.
+- **Seed rule:** Reuse EXP-008 trajectories and seeds; no new random seeds.
+- **Control, baseline, or null model:** Within-trajectory comparison across the shared multiplier; 2.2 is the student's proposed value and the working input currently uses 2.5.
+- **Small exact case or sanity check:** Use the synthetic cases recorded in ATT-003 and ATT-004; confirm that a trajectory lacking observations beyond its requested horizon is not zero-coded as having no second wave, and that an extinct run without a valid P1 is marked early.
+- **Stopping rule or runtime limit:** Reanalysis only; no epidemic simulation.
+- **Code and planned output locations:** `wave_finder.py`; if the group accepts a reanalysis, write it to a new versioned output directory and preserve `experiment_material_2026/wave_analysis/` as the EXP-008 record.
+
+#### After running
+
+- **Status:** Planned; no formal sensitivity results produced. The 2.5 pass in ATT-004 was an integration check only.
+- **Related attempt, source, prompt, commit, or pull request:** ATT-003 and ATT-004; DEC-007 and DEC-008; `AI/PROMPTS/2026-11-26-matteo-unified-wave-multiplier.md`.
+
 ### EXP-007 — Calibrated continuous-time SIRS wave comparison
 
 #### Before running

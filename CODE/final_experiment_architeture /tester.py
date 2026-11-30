@@ -30,7 +30,7 @@ def write_results_pdf(path, report: Mapping, overlay_path) -> None:
         ("Other model", f"{config['model_roles']['other']['model_id']} (tau={config['model_roles']['other']['tau']})"),
         ("lambda pivot / other", f"{config['parameters']['pivot']['lambda']} / {report['calibration']['lambda_other']}"),
         ("eta immunity loss / mu recovery", f"{config['parameters']['shared']['eta']} / {config['parameters']['shared']['mu']}"),
-        ("T_wave multiplier", config["t_wave_multiplier"]),
+        ("Unified T_wave multiplier (P1 anchored)", config["t_wave_multiplier"]),
         ("Initial infected fraction", config["initial_infected_fraction"]),
         ("Smoothing window", config["smoothing_window"]),
         ("Nodes / graphs per model", f"{config['nodes_per_graph']} / {config['graphs_per_model']}"),
@@ -86,19 +86,21 @@ def write_results_pdf(path, report: Mapping, overlay_path) -> None:
         ))
     story += [PageBreak(), Paragraph("Statistical analysis", styles["Heading1"])]
     stats = report["statistics"]
-    part_a = stats["part_A_early_extinction"]
-    story.append(Paragraph("Part A: early-extinction frequency", styles["Heading2"]))
+    part_a = stats["part_A_significant_second_wave"]
+    story.append(Paragraph("Part A: significant second-wave frequency", styles["Heading2"]))
     counts = part_a["table"]["counts"]
     story.append(_table([
-        ["Role", "Early extinction", "Not early extinct", "Rate"],
-        ["Pivot", counts[0][0], counts[0][1], _fmt(part_a["rates"]["pivot"])],
-        ["Other", counts[1][0], counts[1][1], _fmt(part_a["rates"]["other"])],
+        ["Role", "R ≥ 0.02", "R = 0", "Early extinctions (descriptive)"],
+        ["Pivot", counts[0][0], counts[0][1], part_a["descriptive_early_extinctions"]["pivot"]],
+        ["Other", counts[1][0], counts[1][1], part_a["descriptive_early_extinctions"]["other"]],
     ], small=True))
     story.append(Paragraph(
-        f"T_wave={part_a['T_wave']:.6g}; Fisher exact two-sided p="
-        f"{part_a['fisher_exact']['p_value_two_sided']:.6g}; odds ratio="
+        f"Cutoff offset m(1/mu+1/eta)={part_a['T_wave']:.6g}, anchored at P1; "
+        f"{part_a['cutoff_reference']}. "
+        f"Fisher exact two-sided p={part_a['fisher_exact']['p_value_two_sided']:.6g}; odds ratio="
         f"{_fmt(part_a['fisher_exact']['odds_ratio'])}; alpha=0.05; "
-        f"decision={'reject' if part_a['fisher_exact']['reject_null'] else 'do not reject'} the null.",
+        f"decision={'reject' if part_a['fisher_exact']['reject_null'] else 'do not reject'} the null. "
+        "Early-extinction counts are descriptive; Fisher compares significant waves with R=0.",
         styles["BodyText"]
     ))
     part_b = stats["part_B_second_wave_ratio"]
@@ -143,12 +145,14 @@ def write_results_pdf(path, report: Mapping, overlay_path) -> None:
         "recover at rate mu, and recovered vertices lose immunity at rate eta. Trajectories are "
         "sampled on a regular grid with step dt and smoothed via penalized cubic B-splines "
         "(with variance-stabilizing square-root transform and concentrated knot placement). "
-        "After the first peak P1, candidate second waves are evaluated across all local troughs "
-        "m_i within t <= 3 * T_wave paired with their subsequent local peaks M_i, selecting the "
-        "maximum upward rise y(M_i) - y(m_i). A significant second wave is recorded when this "
-        "rise exceeds 2% of the first-wave height; R is defined as (y(P2) - y(M1)) / (y(P1) - y0), "
-        "where y0 is the initial infected fraction. Early extinction means infection reaches zero "
-        f"before T_wave={config['t_wave_multiplier']:.6g}(1/mu+1/eta). Part B bootstraps the mean-R "
+        "P1 is the first strict local maximum that dominates its plus-or-minus two-time-unit "
+        "neighborhood. The same multiplier sets the candidate search window "
+        "(t(P1), t(P1)+m(1/mu+1/eta)] and the early-extinction deadline. Each later local maximum "
+        "is compared with the global minimum since P1; the candidate with the largest rise is "
+        "selected, and it is significant when its rise is at least 2% of y(P1)-0.01. "
+        "R=(y(P2)-y(M1))/(y(P1)-0.01). Extinction is early when it occurs strictly before "
+        "t(P1)+m(1/mu+1/eta); an extinct trajectory with no valid P1 is marked early because "
+        "there is no P1 anchor. Part B bootstraps the mean-R "
         "difference both across all analyzed runs (with R=0 when no significant second peak is found) "
         "and across the subset with R>0. ", styles["BodyText"]
     ))
@@ -302,19 +306,23 @@ def analyze_runs(
     bootstrap_seed: int,
     t_wave_multiplier: float = 1.0,
 ) -> dict:
-    p_excluded, o_excluded = set(pivot_exclusions), set(other_exclusions)
-    pivot = [run for run in pivot_runs if run["graph_id"] not in p_excluded]
-    other = [run for run in other_runs if run["graph_id"] not in o_excluded]
+    # Peak-time outliers are a calibration-only selection. Every completed run
+    # contributes to the final descriptive summaries and inferential tests.
+    p_excluded, o_excluded = set(), set()
+    pivot = list(pivot_runs)
+    other = list(other_runs)
     p_early = [bool(run["early_extinction"]) for run in pivot]
     o_early = [bool(run["early_extinction"]) for run in other]
-    table = [[sum(p_early), len(p_early) - sum(p_early)],
-             [sum(o_early), len(o_early) - sum(o_early)]]
+    p_positive = [float(run["wave"]["R"]) >= 0.02 for run in pivot]
+    o_positive = [float(run["wave"]["R"]) >= 0.02 for run in other]
+    table = [[sum(p_positive), len(p_positive) - sum(p_positive)],
+             [sum(o_positive), len(o_positive) - sum(o_positive)]]
     fisher = fisher_exact_two_sided(table)
 
     p_all_R = [float(run["wave"]["R"]) for run in pivot]
     o_all_R = [float(run["wave"]["R"]) for run in other]
-    p_nonzero_R = [value for value in p_all_R if value != 0.0]
-    o_nonzero_R = [value for value in o_all_R if value != 0.0]
+    p_nonzero_R = [value for value in p_all_R if value >= 0.02]
+    o_nonzero_R = [value for value in o_all_R if value >= 0.02]
     bootstrap_all = bootstrap_mean_difference(
         p_all_R, o_all_R, resamples=bootstrap_resamples, seed=bootstrap_seed
     )
@@ -323,21 +331,33 @@ def analyze_runs(
     )
     twave = t_wave_multiplier * (1.0 / recovery_rate + 1.0 / immunity_loss_rate)
     return {
-        "part_A_early_extinction": {
+        "part_A_significant_second_wave": {
             "T_wave": twave,
+            "cutoff_multiplier": t_wave_multiplier,
+            "cutoff_reference": (
+                "extinction strictly before t(P1)+this duration; if no valid P1, "
+                "an extinct trajectory is classified as early"
+            ),
             "table": {
                 "rows": ["pivot", "other"],
-                "columns": ["early_extinction", "not_early_extinction"],
+                "columns": ["significant_second_wave_R_ge_0.02", "R_zero"],
                 "counts": table,
             },
             "rates": {
-                "pivot": sum(p_early) / len(p_early) if p_early else None,
-                "other": sum(o_early) / len(o_early) if o_early else None,
+                "pivot": sum(p_positive) / len(p_positive) if p_positive else None,
+                "other": sum(o_positive) / len(o_positive) if o_positive else None,
             },
             "fisher_exact": fisher,
+            "descriptive_early_extinctions": {
+                "pivot": sum(p_early), "other": sum(o_early),
+            },
         },
         "part_B_second_wave_ratio": {
-            "R_zero_definition": "no significant second peak; encoded as R=0",
+            "R_zero_definition": (
+                "early extinction without a significant second wave, or no significant "
+                "second wave; encoded as R=0. A significant second wave retains its R "
+                "even when extinction follows within the search window."
+            ),
             "all_simulations": {
                 "pivot_n": len(p_all_R), "other_n": len(o_all_R),
                 "pivot_zero_R_count": sum(value == 0.0 for value in p_all_R),

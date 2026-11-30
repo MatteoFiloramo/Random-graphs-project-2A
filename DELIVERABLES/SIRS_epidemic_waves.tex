@@ -1,0 +1,549 @@
+\documentclass[10pt, a4paper]{article}
+
+\usepackage[a4paper, margin=2.8cm, top=2.6cm, bottom=2.8cm]{geometry}
+\usepackage{fontspec}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Serif}
+\babelfont{sf}{Noto Sans}
+\babelfont{tt}{Noto Sans Mono}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+
+% Labels "Input:", "Initialize:", "Post-loop:" 
+\algnewcommand\algorithmicinit{\textbf{Initialize:}}
+\algnewcommand\Initialize{\State \algorithmicinit}
+\algnewcommand\algorithmicpost{\textbf{Post-loop:}}
+\algnewcommand\PostLoop{\State \algorithmicpost}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1.5em}
+\setlength{\emergencystretch}{2em}
+
+\titleformat{\section}
+  {\normalfont\normalsize\scshape\centering}
+  {\thesection.}{0.6em}{}
+\titleformat{\subsection}[runin]
+  {\normalfont\normalsize\bfseries}
+  {\thesubsection.}{0.5em}{}[.]
+\titleformat{\subsubsection}[runin]
+  {\normalfont\normalsize\itshape}
+  {\thesubsubsection.}{0.5em}{}[.]
+
+\titlespacing*{\section}{0pt}{1.4em}{0.7em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.5em}
+\titlespacing*{\subsubsection}{0pt}{0.7em}{0.4em}
+
+\makeatletter
+\renewcommand{\maketitle}{%
+  \begin{center}
+    {\large\scshape\@title\par}
+    \vspace{0.6em}
+    {\footnotesize\scshape Matteo Filoramo \quad and \quad Martin Verweij\par}
+    \vspace{0.25em}
+    {\scriptsize\itshape WI4465 Advanced Topics in Probability\par}
+  \end{center}
+  \vspace{0.8em}
+}
+\makeatother
+
+\renewenvironment{abstract}{%
+  \begin{center}
+    \begin{minipage}{0.86\textwidth}
+      \footnotesize\noindent\textsc{Abstract.} \ignorespaces
+}{%
+    \end{minipage}
+  \end{center}
+  \vspace{0.8em}
+}
+
+\title{SIRS Epidemic Waves on Power-Law Random Networks}
+\author{Matteo Filoramo \and Martin Verweij}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Temporary immunity can generate secondary epidemic waves without external seasonal forcing. In this study, we investigate how contact-network degree heterogeneity shapes post-outbreak oscillations in a continuous-time Susceptible--Infected--Recovered--Susceptible (SIRS) process on simple random graphs. Specifically, we compare ensembles sampled from shifted power-law degree distributions with finite ($\tau = 3.5$) and infinite ($\tau = 2.5$) asymptotic variance. We formulate the stochastic dynamics as a continuous-time Markov chain simulated via the Gillespie algorithm, generate degree-preserving simple graphs through a symmetric double-edge switch Markov chain, and measure secondary rebounds through a normalized wave amplitude ratio extracted from smoothed prevalence trajectories. Comparing ensembles at two network sizes reveals a strong finite-size regime shift: at smaller size, early stochastic extinctions obscure the structural role of heavy tails, whereas at larger size the true damping effect of broad degree heterogeneity emerges clearly.
+\end{abstract}
+
+% ==============================================================================
+\section{Introduction}
+% ==============================================================================
+
+\subsection{Research question and motivation}
+In a Susceptible--Infected--Recovered--Susceptible (SIRS) epidemic process, individuals move from susceptibility ($S$) to infection ($I$), recover into a temporarily immune class ($R$), and eventually return to $S$ as immunity wanes \cite{RozhnovaNunes}. Because recovered individuals gradually replenish the susceptible pool while active infections remain present, an SIRS model can generate endogenous secondary epidemic waves without external seasonal forcing. The central question of this report is whether the degree heterogeneity of the underlying contact network \cite{PastorSatorras}—specifically the contrast between scale-free networks with finite versus infinite asymptotic degree variance—systematically alters the occurrence and amplitude of these secondary waves.
+
+On any finite connected graph, the disease-free all-susceptible configuration is an absorbing state reached in finite time almost surely, so our simulations probe transient oscillatory regimes rather than indefinite endemic persistence. To avoid confounding secondary rebounds with initial establishment failures from a single index case, every run starts with an epidemic already underway (initial infected fraction $y_0$) and summarizes oscillatory activity via the normalized relative rise $R$ of the first significant second wave.
+
+\subsection{Power-law degree ensembles}
+We construct simple undirected graphs from degree sequences sampled independently via the shifted rule
+\begin{equation}
+    d_i = 2 + \left\lfloor U_i^{-1/(\tau-1)} \right\rfloor,
+    \qquad U_i \sim \mathrm{Uniform}(0,1),
+    \label{eq:powerlaw_sampling}
+\end{equation}
+truncated at $N-1$ and minimally adjusted when needed to ensure a graphical sequence with even degree sum. Because $\Pr(d_i \ge k) = \Pr\bigl(U_i \le (k-2)^{-(\tau-1)}\bigr) = (k-2)^{-(\tau-1)}$ for integers $k \ge 3$, the degree mass function decays asymptotically as a power law $\Pr(D = k) \propto k^{-\tau}$ for large $k$. Since the $m$-th moment $\sum_k k^m p_k$ converges in the $N \to \infty$ limit if and only if $\tau > m + 1$, the limiting degree distribution has finite mean for $\tau > 2$, finite asymptotic variance for $\tau > 3$ (represented by our \emph{pivot} ensemble $\tau = 3.5$), and infinite asymptotic variance for $2 < \tau \le 3$ (represented by our \emph{comparison} ensemble $\tau = 2.5$), while all finite graphs retain finite empirical moments.
+
+% ==============================================================================
+\section{Continuous-Time SIRS Model}
+% ==============================================================================
+
+\subsection{General description}
+Consider a population of $N$ individuals interacting along a static contact structure. At any continuous time $t \ge 0$, each individual occupies one of three mutually exclusive compartments: Susceptible ($S$), Infected ($I$), or Recovered and temporarily immune ($R$). Transitions between compartments are governed by three independent Poissonian rate parameters:
+\begin{itemize}
+    \item \textbf{Transmission ($\lambda > 0$):} each active contact between a susceptible individual and an infected individual transmits infection at rate $\lambda$;
+    \item \textbf{Recovery ($\mu > 0$):} each infected individual recovers and acquires temporary immunity at rate $\mu$;
+    \item \textbf{Loss of immunity ($\eta > 0$):} each recovered individual loses immunity and returns to the susceptible state at rate $\eta$.
+\end{itemize}
+Because all elementary transitions follow independent exponential waiting times, the dynamics satisfy the Markov (\emph{memoryless}) property: future evolution depends only on the current state. The static contact structure is formalized at two complementary levels: a deterministic \emph{degree-based mean-field} approximation that neglects neighbor correlations and guides parameter calibration, and an exact stochastic process on finite graphs that captures discrete demographic noise and finite-size extinction.
+
+\subsection{Degree-based mean-field model}
+\label{sec:hmf_intro}
+In the heterogeneous (degree-based) mean-field framework \cite{PastorSatorras}, vertices with identical degree $k$ are assumed to be statistically equivalent. Let $p_k$ denote the fraction of vertices of degree $k$, and let $s_k(t)$, $i_k(t)$, and $r_k(t)$ denote the fractions of degree-$k$ vertices in states $S$, $I$, and $R$ at time $t$, respectively, satisfying the conservation identity $s_k(t) + i_k(t) + r_k(t) = 1$ for every $k$.
+
+Under the uncorrelated-network closure, the probability $\Theta(t)$ that a uniformly chosen edge points to an infected vertex is proportional to the degree-weighted prevalence:
+\begin{equation}
+    \Theta(t) = \frac{1}{\langle k \rangle} \sum_{k} k p_k i_k(t),
+    \qquad \langle k \rangle = \sum_{k} k p_k.
+    \label{eq:theta_def}
+\end{equation}
+Approximating the number of infected neighbors of a susceptible degree-$k$ vertex by its expected value $k\Theta(t)$ yields the closed system of ordinary differential equations:
+\begin{align}
+    \dot{s}_k(t) &= -\lambda k s_k(t)\Theta(t) + \eta r_k(t), \nonumber \\
+    \dot{i}_k(t) &= \lambda k s_k(t)\Theta(t) - \mu i_k(t), \label{eq:hmf_odes} \\
+    \dot{r}_k(t) &= \mu i_k(t) - \eta r_k(t). \nonumber
+\end{align}
+In Eq.~\eqref{eq:hmf_odes}, the term $\lambda k s_k \Theta$ represents the flux of newly infected degree-$k$ vertices, $\mu i_k$ represents recoveries into the immune class, and $\eta r_k$ represents the return of immune individuals to susceptibility. We retain Eq.~\eqref{eq:hmf_odes} here as the analytical baseline; its linear threshold behavior is used for parameter calibration in Section~\ref{sec:lambda_choice}, while its endemic equilibria and stability properties are analyzed in detail in Section~\ref{sec:meanfield_martin}.
+
+\subsection{Stochastic graph process and the Gillespie algorithm}
+On a fixed finite simple graph $G = (V, E)$, the exact SIRS dynamics form a continuous-time Markov chain (CTMC) over $\{S, I, R\}^N$ \cite{RozhnovaNunes}. Letting $N_I(t)$, $N_R(t)$, and $E_{SI}(t)$ denote the counts of infected vertices, recovered vertices, and discordant susceptible--infected edges at time $t$, the class propensities are $a_I = \lambda E_{SI}(t)$, $a_R = \mu N_I(t)$, and $a_W = \eta N_R(t)$. Since all active elementary events have independent exponential waiting times $T_j \sim \mathrm{Exp}(a_j)$, the waiting time $\Delta t = \min_j T_j$ to the next event is itself exponentially distributed with total rate $a_0 = a_I + a_R + a_W$:
+\[
+    \Pr(\Delta t > t) = \prod_{j} \Pr(T_j > t) = \prod_{j} e^{-a_j t} = e^{-t \sum_j a_j} = e^{-a_0 t},
+\]
+and event $j$ occurs with probability $a_j / a_0$.
+
+We generate exact trajectories via Gillespie's direct algorithm \cite{Gillespie1976,Gillespie1977} by maintaining the active sets of infected vertices $\mathcal{I}$, recovered vertices $\mathcal{R}$, and discordant edges $\mathcal{E}_{SI}$. At each step, drawing $U_1 \sim \mathrm{Uniform}(0,1)$ yields $\Delta t$ by inverting its cumulative distribution function $F(\Delta t) = 1 - e^{-a_0\Delta t}$:
+\[
+    F(\Delta t) = U_1 \iff 1 - e^{-a_0 \Delta t} = U_1 \iff \Delta t = -\frac{\ln(1 - U_1)}{a_0} \stackrel{d}{=} -\frac{\ln U_1}{a_0}.
+\]
+An independent draw $U_2 \sim \mathrm{Uniform}(0,1)$ selects the event type from the proportional propensity intervals on $[0,1)$, picks a target uniformly within the chosen active set, updates states and active sets, and records $y(t) = N_I(t)/N$ on the grid $\{0, h, 2h, \dots, T_{\max}\}$ (see Algorithm~\ref{tab:gillespie_pseudocode}).
+
+\begin{algorithm}[ht]
+\small
+\caption{Exact Continuous-Time SIRS Simulation on a Fixed Graph}
+\label{alg:sirs}
+\begin{algorithmic}[1]
+\Require Simple graph $G=(V,E)$, rates $(\lambda,\mu,\eta)$, initial infected count $N_I(0)$, horizon $T_{\max}$, grid step $h$
+\Initialize
+\Statex \quad $t \gets 0$; draw $N_I(0)$ distinct vertices uniformly at random to form $\mathcal{I}$
+\Statex \quad $\mathcal{R} \gets \emptyset$; all remaining vertices are set to $S$
+\Statex \quad build the active discordant edge set $\mathcal{E}_{SI}$
+\Statex \quad record $y(0) \gets N_I(0)/N$; set grid index $g \gets 1$
+
+\While{$t < T_{\max}$ \textbf{and} $|\mathcal{I}| > 0$}
+  \State $a_I \gets \lambda |\mathcal{E}_{SI}|$, \; $a_R \gets \mu |\mathcal{I}|$, \; $a_W \gets \eta |\mathcal{R}|$, \; $a_0 \gets a_I + a_R + a_W$
+  \State draw $U_1, U_2 \overset{\text{i.i.d.}}{\sim} \mathrm{Uniform}(0,1)$
+  \State $\Delta t \gets -\ln(U_1)/a_0$, \; $t_{\text{next}} \gets t + \Delta t$
+  \While{$g\,h < \min(t_{\text{next}}, T_{\max})$}
+    \State record $y(g\,h) \gets |\mathcal{I}|/N$; \; $g \gets g + 1$
+  \EndWhile
+  \If{$t_{\text{next}} > T_{\max}$} \textbf{break} \EndIf
+  \If{$U_2 a_0 < a_I$} \Comment{Infection}
+    \State pick $(u,v) \in \mathcal{E}_{SI}$ uniformly, with $u \in S$, $v \in I$
+    \State set state of $u$ to $I$; insert $u$ into $\mathcal{I}$
+    \For{each neighbor $w$ of $u$}
+      \State \textbf{if} $w \in S$ \textbf{then} insert $(w,u)$ into $\mathcal{E}_{SI}$
+      \State \textbf{if} $w \in I$ \textbf{then} remove $(u,w)$ from $\mathcal{E}_{SI}$
+    \EndFor
+  \ElsIf{$U_2 a_0 < a_I + a_R$} \Comment{Recovery}
+    \State pick $u \in \mathcal{I}$ uniformly
+    \State set state of $u$ to $R$; remove $u$ from $\mathcal{I}$; insert $u$ into $\mathcal{R}$
+    \For{each neighbor $w$ of $u$}
+      \State \textbf{if} $w \in S$ \textbf{then} remove $(w,u)$ from $\mathcal{E}_{SI}$
+    \EndFor
+  \Else \Comment{Immunity loss}
+    \State pick $u \in \mathcal{R}$ uniformly
+    \State set state of $u$ to $S$; remove $u$ from $\mathcal{R}$
+    \For{each neighbor $w$ of $u$}
+      \State \textbf{if} $w \in I$ \textbf{then} insert $(u,w)$ into $\mathcal{E}_{SI}$
+    \EndFor
+  \EndIf
+  \State $t \gets t_{\text{next}}$
+\EndWhile
+\PostLoop
+\Statex \quad \textbf{if} $|\mathcal{I}| = 0$ \textbf{then} set $y(g\,h) \gets 0$ for all remaining grid times $g\,h \le T_{\max}$
+\end{algorithmic}
+\end{algorithm}
+
+Active sets are stored as contiguous arrays with inverse index maps for expected $O(1)$ sampling and swap-with-last updates, with neighborhood scans taking $O(\deg(u))$ time, memory scaling as $O(N + |E|)$, and grid recording taking $O(T_{\max}/h)$ steps.
+
+% ==============================================================================
+\section{Simulation of SIRS on a Graph}
+% ==============================================================================
+
+\subsection{Graph sampling}
+
+\subsubsection{Motivation for degree-preserving simple graph sampling}
+In classical configuration-model constructions \cite{BenderCanfield,Bollobas}, each vertex $i$ is assigned $d_i$ half-edges (stubs) that are paired uniformly at random. While exact for multigraphs, stub-matching generates self-loops and parallel edges, particularly among high-degree hubs when $\tau = 2.5$. Simply erasing self-loops and collapsing multiple edges (\emph{erased configuration model}) alters the realized degree sequence and systematically depresses hub degrees. Because our study compares finite- and infinite-variance degree regimes, keeping the realized degree sequence strictly invariant across all sampled graphs in an ensemble is essential. We therefore construct an initial simple graph realizing the target graphical sequence via the deterministic Havel--Hakimi algorithm and sample uniformly from the space of all simple graphs sharing that exact degree sequence. Because direct enumeration of this graph space is intractable, we carry out the uniform sampling through a Markov Chain Monte Carlo (MCMC) random walk, introduced in the next subsection.
+
+\subsubsection{Markov Chain Monte Carlo via double-edge switches}
+Let $\mathcal{G}(\mathbf{d})$ denote the finite set of all labeled simple undirected graphs having degree sequence $\mathbf{d} = (d_1,\dots,d_N)$. We can visualize $\mathcal{G}(\mathbf{d})$ as a finite state space ("graph of graphs") in which two simple graphs are adjacent if one can be obtained from the other by a local degree-preserving rewiring move \cite{Fosdick}. Specifically, a \emph{double-edge switch} selects two distinct edges $\{u,v\}$ and $\{x,y\}$ uniformly without replacement from $E$ and chooses one of the two cross-pairings—either $\{\{u,x\},\{v,y\}\}$ or $\{\{u,y\},\{v,x\}\}$—with probability $1/2$. If the proposed new edges create no self-loops (which happens if $\{u,v\} \cap \{x,y\} \neq \emptyset$) and no duplicate edges already present in $E$, the move is accepted; otherwise, the move is rejected and the chain remains at its current state (a self-transition).
+
+This procedure defines a discrete-time Markov chain $(G_n)_{n \ge 0}$ on the finite state space $\mathcal{G}(\mathbf{d})$. A probability distribution $\pi$ on $\mathcal{G}(\mathbf{d})$ is called an \emph{invariant} (or stationary) distribution if $\pi P = \pi$, where $P$ is the one-step transition matrix. By the ergodic theorem for finite Markov chains, any irreducible and aperiodic chain converges in distribution to its unique invariant distribution $\pi$ regardless of the initial state $G_0$. As established by Fosdick et al.~\cite{Fosdick}, the space of simple graphs $\mathcal{G}(\mathbf{d})$ is connected under double-edge switches (irreducibility), retaining rejected moves as self-loops guarantees aperiodicity, and the uniform selection of edge pairs and cross-pairings makes the transition matrix symmetric ($P_{GG'} = P_{G'G}$). Consequently, the unique stationary distribution of the chain is the \emph{uniform distribution} $\pi(G) = 1/|\mathcal{G}(\mathbf{d})|$. Running the Markov chain for a sufficient number of proposals between saved states therefore implements Markov Chain Monte Carlo (MCMC) uniform sampling over $\mathcal{G}(\mathbf{d})$.
+
+\subsubsection{Sequential sampling protocol and decorrelation diagnostics}
+\label{sec:graph_decorr}
+Following the empirical stopping-time framework of Ray, Pinar, and Seshadhri \cite{Ray,Ray2012}, we sample $M = 100$ graphs sequentially from a single Markov chain per ensemble. Starting from the Havel--Hakimi realization, the first saved state \texttt{graph\_0001} is recorded after $5|E|$ switch proposals (with no separate initial burn-in), and each subsequent graph is recorded after another $5|E|$ proposals, retaining rejected proposals in the step count.
+
+To verify empirically that the $5|E|$ thinning interval suppresses serial correlation between consecutive saved graphs $G_t = (V, E_t)$ and $G_{t+1} = (V, E_{t+1})$, we evaluate two diagnostics across the $M = 100$ saved realizations in each ensemble:
+\begin{enumerate}
+    \item \textbf{Consecutive edge overlap ($O_t$):} the percentage of edges preserved between adjacent realizations,
+    \[
+        O_t = \frac{|E_t \cap E_{t+1}|}{|E|},
+    \]
+    summarized by its batch mean $\bar{O}$ across the $99$ adjacent graph pairs.
+    \item \textbf{Degree assortativity autocorrelation ($\widehat{\rho}_1$):} the degree assortativity coefficient $r_t \in [-1,1]$ of graph $G_t$ is the Pearson correlation coefficient between the degrees $(D_u, D_v)$ of the two vertices at the endpoints of a uniformly chosen edge in $G_t$. Evaluating $r_t$ across the $M$ sampled graphs produces a time series $(r_0, r_1, \dots, r_{M-1})$, which under effective decorrelation should exhibit negligible serial correlation from one graph to the next. From time-series theory \cite{Bartlett,BoxJenkins}, an uncorrelated sequence behaves as a white-noise process whose autocovariance equals the process variance $\sigma_r^2$ at lag $0$ and vanishes at all positive lags ($\gamma_h = 0$, hence theoretical autocorrelation $\rho_h = 0$ for $h \ge 1$). We therefore compute the sample lag-one autocorrelation $\widehat{\rho}_1 = \operatorname{corr}\bigl((r_0,\dots,r_{M-2}), (r_1,\dots,r_{M-1})\bigr)$, which measures the Pearson correlation between each observation $r_t$ and its immediate successor $r_{t+1}$. Under the white-noise null hypothesis, $\widehat{\rho}_1$ has asymptotic variance $1/M$ and standard error $1/\sqrt{M}$; as proven via the Central Limit Theorem for $m$-dependent sequences in Appendix~\ref{app:acf_proof} \cite{HoeffdingRobbins}, $\sqrt{M}\,\widehat{\rho}_1 \xrightarrow{d} \mathcal{N}(0,1)$, yielding a two-sided $95\%$ acceptance band of $\pm 1.96/\sqrt{M}$ ($\pm 0.196$ for $M = 100$).
+\end{enumerate}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Graph-sampling diagnostics across the $M = 100$ saved realizations per ensemble ($5|E|$ proposals per step). Switch acceptance rate and mean consecutive edge overlap $\bar{O}$ (over the 99 adjacent graph pairs) are reported as percentages; the two-sided $95\%$ acceptance band $\pm 1.96/\sqrt{M} = \pm 0.196$ refers to the assortativity lag-1 ACF $\widehat{\rho}_1$.}
+\label{tab:graph-diagnostics}
+\begin{tabular}{llccc}
+\toprule
+$N$ & Ensemble & Acceptance rate (\%) & Assortativity ACF $\widehat{\rho}_1$ & Mean overlap $\bar{O}$ (\%) \\
+\midrule
+1,000 & $\tau = 3.5$ (pivot) & 99.28 & 0.157 & 0.41 \\
+1,000 & $\tau = 2.5$ (other) & 89.76 & 0.042 & 4.73 \\
+5,000 & $\tau = 3.5$ (pivot) & 99.80 & 0.017 & 0.11 \\
+5,000 & $\tau = 2.5$ (other) & 98.44 & $-0.013$ & 0.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As summarized in Table~\ref{tab:graph-diagnostics}, switch acceptance rates exceed $89.7\%$ even in the densest heavy-tailed batch, mean consecutive edge overlap drops below $0.8\%$ at $N=5{,}000$ ($4.73\%$ at $N=1{,}000, \tau=2.5$ due to hub--hub edge persistence), and every assortativity lag-one autocorrelation lies inside the white-noise reference band $[-0.196, 0.196]$. These diagnostics support treating consecutive realizations as operationally decorrelated for our simulation study, while keeping in mind that all graphs in a batch share a single degree sequence.
+
+\subsection{Choice of simulation parameters}
+\label{sec:lambda_choice}
+We set $\mu = 1$ throughout as the unit of time. Because heavier-tailed degree distributions have higher mean degree and far larger $\langle k^2 \rangle$, comparing $\tau = 3.5$ and $\tau = 2.5$ at the same $\lambda$ would confound topology with faster early growth; we therefore select a supercritical $\lambda$ for $\tau = 3.5$ and calibrate $\lambda$ for $\tau = 2.5$ to match the initial outbreak peak.
+
+\subsubsection{Choice of $\lambda$ and calibration of the comparison ensemble}
+Guided by the threshold characterization of the heterogeneous mean-field model~\eqref{eq:hmf_odes} (whose linear stability boundary is analyzed in detail in Section~\ref{sec:meanfield_martin}), we select a pivot transmission rate $\lambda_{\mathrm{pivot}} = 1.39$ ($\mu = 1$) well inside the supercritical regime so as to prevent trivial early extinctions and produce clear, readable epidemic dynamics across simulations.
+
+For the $\tau = 2.5$ comparison ensemble, $\lambda_{\mathrm{other}}$ is calibrated on a fine parameter grid against the $\tau = 3.5$ ensemble-mean trajectory according to two criteria:
+\begin{enumerate}
+    \item \textbf{Peak matching:} after excluding peak-time outliers, the ensemble-mean first peak must match the pivot first peak within $0.01$ in height and $2$ time units in timing;
+    \item \textbf{Tie-breaking:} among admissible candidates, the rate minimizing the initial-segment mean-squared error up to the pivot peak is selected.
+\end{enumerate}
+Because all trajectories start from the same initial prevalence $y_0 = 0.01$ and exhibit smooth, unimodal growth over the short initial outbreak window (reinforced by spline smoothing), jointly matching the height and timing of the first peak is sufficient to align the early epidemic growth profile. This calibration yields $\lambda_{\mathrm{other}} = 0.61$ at $N = 1{,}000$ and $\lambda_{\mathrm{other}} = 0.69$ at $N = 5{,}000$ (with ensemble-mean first-peak times of $2.0$ versus $3.4$ for the pivot ensemble; run-level means $2.04$ and $3.40$).
+
+\subsubsection{Choice of immunity-loss rate $\eta$}
+The immunity-loss rate is fixed at $\eta = 0.14$ ($1/\eta \approx 7.14$ time units) across all ensembles so that individuals remain immune across the primary peak—creating a post-peak trough—yet return to susceptibility before stochastic die-out. Mean-field stability and damping are analyzed in Section~\ref{sec:meanfield_martin}.
+
+\subsection{Trajectory smoothing}
+Because stochastic trajectories on finite graphs exhibit high-frequency demographic noise that induces spurious local maxima and minima, we smooth each grid-sampled prevalence curve $y(t)$ prior to wave detection. Following functional data analysis practice for epidemic incidence series \cite{Dieng}, we apply a square-root transformation $z(t) = \sqrt{y(t)}$ to stabilize variance across peaks and troughs, fit a cubic B-spline with an integrated squared second-derivative roughness penalty \cite{EilersMarx}, and transform back via $\widehat{y}(t) = \max(0, \widehat{z}(t))^2$ while constraining $\widehat{y}(0) = y_0$. To resolve the steep initial outbreak and early secondary rebound without over-smoothing, interior knots are placed on a geometric (exponential) grid with ratio $q = 0.63$ concentrated near $t = 0$. The smoothing penalty was tuned by visual inspection of representative trajectories to suppress demographic jitter while preserving genuine oscillatory structure.
+
+\subsection{Second-wave measurement}
+From each smoothed prevalence trajectory $\widehat{y}(t)$, let $P_1 = (t_{P_1}, \widehat{y}(t_{P_1}))$ denote the first interior local maximum (with plateau maxima collapsed to their central grid index and ties broken by earliest index). To focus on the primary rebound rather than late stationary fluctuations, we restrict the search for a secondary peak $P_2$ to the anchored post-peak interval
+\begin{equation}
+    t_{P_2} \in \bigl(t_{P_1},\; t_{P_1} + 2.5\,T_{\mathrm{wave}}\bigr],
+    \qquad T_{\mathrm{wave}} = \frac{1}{\mu} + \frac{1}{\eta},
+    \label{eq:search_window}
+\end{equation}
+where $T_{\mathrm{wave}}$ represents the expected duration of a single individual $I \to R \to S$ cycle. Visual inspection of trajectories across both ensembles confirmed that $2.5\,T_{\mathrm{wave}}$ spans the post-peak trough and the subsequent secondary rebound while excluding late-time noise.
+
+For every candidate interior local maximum $P_2$ in Eq.~\eqref{eq:search_window}, let $M_1$ be the global minimum of $\widehat{y}(t)$ on $[t_{P_1}, t_{P_2}]$. We select the candidate $P_2$ that maximizes the normalized relative rise
+\begin{equation}
+    R = \frac{\widehat{y}(P_2) - \widehat{y}(M_1)}{\widehat{y}(P_1) - y_0},
+    \label{eq:wave_ratio}
+\end{equation}
+provided that the rebound amplitude $\widehat{y}(P_2) - \widehat{y}(M_1)$ is at least $2\%$ of the primary outbreak rise $\widehat{y}(P_1) - y_0$ and the trajectory is observed across the full search window (unless extinction occurs first). Under our adopted convention, $R$ is set to $0$ whenever no valid $P_1$ exists or no candidate $P_2$ exceeds the $2\%$ amplitude cutoff. In particular, a trajectory is classified as an \emph{early extinction} (recorded as a descriptive summary indicator) if and only if $N_I(t) = 0$ strictly before $t_{P_1} + 2.5\,T_{\mathrm{wave}}$ (or before reaching a valid $P_1$) \emph{and} no significant second wave ($R \ge 0.02$) occurred prior to extinction; consequently, early extinctions also receive $R = 0$, whereas trajectories that exhibit a significant second wave before extinguishing retain their computed value of $R$.
+
+
+% ==============================================================================
+\section{Statistical Methodology}
+% ==============================================================================
+
+\subsection{Second-wave incidence and Fisher's exact test}
+ To test whether the proportion of trajectories exhibiting a significant second wave ($R > 0$, i.e., $R \ge 0.02$) versus no second wave ($R = 0$, combining both early extinctions and surviving sub-threshold trajectories) differs significantly between the finite-variance ($\tau = 3.5$) and infinite-variance ($\tau = 2.5$) ensembles at a given network size, we arrange the counts into a $2 \times 2$ contingency table and apply \emph{Fisher's exact test} \cite{Fisher1922}.
+
+Unlike large-sample $\chi^2$ approximations, Fisher's exact test evaluates the exact null probability of the observed table conditional on fixed row and column totals. Its sampling distribution is the \emph{hypergeometric distribution}, which is classically illustrated by drawing balls without replacement from an urn: suppose an urn contains $N_{\mathrm{tot}} = n_1 + n_2$ balls in total, of which $K$ are black (representing trajectories with $R > 0$) and $N_{\mathrm{tot}} - K$ are white (representing trajectories with $R = 0$). If we draw a sample of $n_1$ balls without replacement for the first group, the exact probability of observing $a$ positive-wave runs in that group is
+\[
+    \Pr(X = a) = \frac{\binom{K}{a}\binom{N_{\mathrm{tot}} - K}{n_1 - a}}{\binom{N_{\mathrm{tot}}}{n_1}}.
+\]
+The two-sided $p$-value sums $\Pr(X = x)$ over all valid counts $x$ whose probability is less than or equal to $\Pr(X = a)$.
+
+\subsection{Two-sample percentile bootstrap for wave amplitude}
+ We quantify uncertainty in the difference of group means $\Delta \bar{R} = \bar{R}_{\tau=3.5} - \bar{R}_{\tau=2.5}$ using the nonparametric \emph{two-sample percentile bootstrap} \cite{Efron1979}. Intuitively, the bootstrap treats the observed sample of each ensemble as an empirical proxy for its underlying distribution: we draw $B = 10{,}000$ independent resamples of size $n_1$ (with replacement) from the $\tau = 3.5$ group and $n_2$ (with replacement) from the $\tau = 2.5$ group (using fixed RNG seed $2026$), compute the difference in means $\Delta \bar{R}^{*(b)}$ on each replicate, and take the $2.5\text{th}$ and $97.5\text{th}$ percentiles of $\{\Delta \bar{R}^{*(b)}\}_{b=1}^{B}$ as a two-sided $95\%$ confidence interval.
+
+We perform two complementary bootstrap comparisons to separate wave incidence from wave magnitude:
+\begin{enumerate}
+    \item \textbf{Unconditional mean difference ($\Delta \bar{R}_{\mathrm{all}}$ across all runs, including $R = 0$):} captures overall expected wave strength across the entire ensemble, including all $R = 0$ trajectories (early extinctions and sub-threshold runs alike).
+    \item \textbf{Conditional mean difference ($\Delta \bar{R}_{R > 0}$ restricted to runs with $R > 0$):} excludes all $R = 0$ trajectories and isolates oscillation amplitude among runs with a detectable rebound ($R \ge 0.02$).
+
+\end{enumerate}
+% ==============================================================================
+\section{Simulation Results}
+\label{sec:results}
+% ==============================================================================
+
+All simulations share the initial infected fraction $y_0 = 0.01$ (chosen uniformly at random), recovery rate $\mu = 1$, immunity-loss rate $\eta = 0.14$, simulation horizon $T_{\max} = 100$, and grid spacing $h = 0.1$ ($1{,}000$ observation points from $t = 0$ to $99.9$). The reference cycle duration is $T_{\mathrm{wave}} = 1 + 1/0.14 \approx 8.1429$, giving a post-peak search window of $2.5\,T_{\mathrm{wave}} \approx 20.3571$. We simulate $n = 100$ graphs per ensemble at two network sizes: $N = 1{,}000$ and $N = 5{,}000$, retaining all $100$ trajectories in the statistical comparisons.
+
+
+\subsection{Results at $\boldsymbol{N = 1000}$}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Descriptive early extinction counts and second-wave ratios at $N = 1{,}000$ for $\tau = 3.5$ (pivot, $\lambda/\mu = 1.39$) and $\tau = 2.5$ (other, $\lambda/\mu = 0.61$).}
+\label{tab:n1000}
+\begin{tabular}{lccccc}
+\toprule
+Ensemble & Analyzed & Early extinction & Mean $R$ (all) & Runs with $R > 0$ & Mean $R \mid R > 0$ \\
+\midrule
+$\tau = 3.5$ (pivot) & 100 & 30/100 & 0.1932 & 60 & 0.3220 \\
+$\tau = 2.5$ (other) & 100 & 7/100  & 0.2834 & 93 & 0.3047 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At $N = 1{,}000$, significant second waves ($R > 0$) occur less frequently in the finite-variance ensemble ($60/100$) than in the heavy-tailed ensemble ($93/100$; Fisher's exact test on $R > 0$ vs.\ $R = 0$ yields $p = 3.24 \times 10^{-8}$). In the unconditional bootstrap comparison across all $n = 100$ runs per group, $\tau = 3.5$ exhibits a lower overall mean $R$ ($\Delta \bar{R}_{\mathrm{all}} = -0.0902$, $95\%$ CI $[-0.1419, -0.0396]$), whereas the conditional mean difference among positive-wave trajectories ($n_1 = 60$ vs.\ $n_2 = 93$) is $\Delta \bar{R}_{R > 0} = 0.0173$ with $95\%$ bootstrap interval $[-0.0332, 0.0677]$ (spanning zero).
+
+At first glance, the $N = 1{,}000$ results appear to contradict the expectation that strong hub heterogeneity damps secondary waves: $\tau = 2.5$ exhibits a higher unconditional $\bar{R}$. However, these results primarily reflect a higher tendency for the pivot model ($\tau = 3.5$) to go extinct more frequently---consistent with more pronounced fluctuations and sparser connectivity---rather than a substantial difference in rebound amplitude, as indicated by the conditional $R$ ($R > 0$). Accounting for finite-size truncation of the heavy upper tail in the other model ($\tau = 2.5$) at $N = 1{,}000$, we were motivated to repeat the analysis with a larger network size.
+
+\subsection{Results at $\boldsymbol{N = 5000}$}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Early extinction counts and second-wave ratios at $N = 5{,}000$.}
+\label{tab:n5000}
+\begin{tabular}{lccccc}
+\toprule
+Ensemble & Analyzed & Early extinction & Mean $R$ (all) & Runs with $R > 0$ & Mean $R \mid R > 0$ \\
+\midrule
+$\tau = 3.5$ (pivot) & 100 & 0/100 & 0.2957 & 96 & 0.3081 \\
+$\tau = 2.5$ (other) & 100 & 0/100 & 0.1406 & 99 & 0.1420 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Increasing the network size to $N = 5{,}000$ eliminates early extinctions completely in both ensembles and makes Fisher's test almost irrelevant. With survival equalized at $100\%$, the comparison between degree regimes reverses dramatically: the finite-variance ensemble ($\tau = 3.5$) produces secondary waves more than twice as strong as those of the infinite-variance ensemble ($\tau = 2.5$). The unconditional mean difference is $\Delta \bar{R}_{\mathrm{all}} = 0.1552$ with a $95\%$ bootstrap confidence interval of $[0.1299, 0.1810]$, and the conditional mean difference is $\Delta \bar{R}_{R > 0} = 0.1661$ with interval $[0.1431, 0.1891]$. Both intervals are tightly bounded away from zero, demonstrating a clear suppression of secondary-wave amplitude in the heavy-tailed network. An intuition of this different behavior can be obtained by looking at \ref{fig:avg_trajectories_5000} (Note that plotting the ensemble-averaged trajectories is motivated by the tendency of secondary troughs and peaks in the pivot ensemble to align around comparable time points).  
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.9\textwidth]{calibration_overlay.png}
+\caption{Ensemble-averaged prevalence trajectories comparing the finite-variance ($\tau = 3.5$) and infinite-variance ($\tau = 2.5$) ensembles at $N = 5{,}000$.}
+\label{fig:avg_trajectories_5000}
+\end{figure}
+% ==============================================================================
+\section{The Mean-Field Model}
+\label{sec:meanfield_martin}
+% ==============================================================================
+
+\begin{quote}
+\textit{[Section to be completed by Martin Verweij. Starting from the degree-based mean-field system~\eqref{eq:hmf_odes} introduced in Section~\ref{sec:hmf_intro}, this section will derive the endemic equilibrium $(s_k^*, i_k^*, r_k^*)$ for $\lambda/\mu > \langle k \rangle/\langle k^2 \rangle$, carry out the linear stability (Jacobian) analysis around the endemic state, and characterize how the immunity-loss rate $\eta$ and degree heterogeneity govern the transition between overdamped convergence and damped oscillatory modes.]}
+\end{quote}
+
+% ==============================================================================
+\section{Connecting the Mean-Field Model and Simulations}
+\label{sec:bridging}
+% ==============================================================================
+
+\begin{quote}
+\textit{[Section to be completed jointly. This section will bridge the deterministic mean-field predictions from Section~\ref{sec:meanfield_martin} with the finite-graph stochastic trajectories in Section~\ref{sec:results}, comparing deterministic damping ratios and equilibrium prevalence against the empirical second-wave measure $R$ across $N = 1{,}000$ and $N = 5{,}000$, and explaining how finite-size demographic noise vs.\ hub-driven susceptible depletion account for deviations from the mean-field closure.]}
+\end{quote}
+
+% ==============================================================================
+
+\section{Behavior Near the Threshold}
+\label{sec:near_threshold}
+% ==============================================================================
+
+To test whether the structural contrast observed between $\tau = 3.5$ and $\tau = 2.5$ sharpens or weakens near the critical variance boundary $\tau = 3$, we repeat the paired simulation protocol using the symmetric near-threshold pair $(\tau_{\mathrm{pivot}} = 3.10,\, \tau_{\mathrm{other}} = 2.90)$ at both network sizes $N \in \{1{,}000;\, 5{,}000\}$. Keeping $\lambda_{\mathrm{pivot}} = 1.39$ ($\mu = 1$, $\eta = 0.14$) and calibrating $\lambda_{\mathrm{other}}$ to match the initial outbreak peak yields $\lambda_{\mathrm{other}} = 1.18$ at $N = 1{,}000$ (mean degrees $3.5160$ vs.\ $3.7440$) and $\lambda_{\mathrm{other}} = 1.35$ at $N = 5{,}000$ (mean degrees $3.5796$ vs.\ $3.7228$).
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Near-threshold comparison between $\tau = 3.10$ (pivot) and $\tau = 2.90$ (other) across $n = 100$ realizations per ensemble.}
+\label{tab:near_threshold}
+\begin{tabular}{llccccc}
+\toprule
+$N$ & Ensemble & $\lambda/\mu$ & Early ext. & Runs with $R > 0$ & Mean $R$ (all) & Mean $R \mid R > 0$ \\
+\midrule
+1,000 & $\tau = 3.10$ (pivot) & 1.39 & 12/100 & 87 & 0.2801 & 0.3220 \\
+1,000 & $\tau = 2.90$ (other) & 1.18 & 12/100 & 85 & 0.2398 & 0.2822 \\
+5,000 & $\tau = 3.10$ (pivot) & 1.39 & 0/100  & 98 & 0.2171 & 0.2215 \\
+5,000 & $\tau = 2.90$ (other) & 1.35 & 0/100  & 100 & 0.1884 & 0.1884 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As summarized in Table~\ref{tab:near_threshold}, moving closer to $\tau = 3$ substantially attenuates the separation between the two ensembles compared with the $(\tau = 3.5, \tau = 2.5)$ benchmark. Visibly, the ensemble-averaged prevalence curves remain closely aligned throughout the post-peak window at both system sizes, and second-wave incidence is nearly indistinguishable: $87/100$ versus $85/100$ at $N = 1{,}000$. For the normalized wave amplitude $R$, finite-size fluctuations at $N = 1{,}000$ mask the difference between the two exponents, leaving both bootstrap confidence intervals spanning zero ($\Delta \bar{R}_{\mathrm{all}} = 0.0403$, $95\%$ CI $[-0.0073, 0.0864]$; $\Delta \bar{R}_{R > 0} = 0.0398$, $95\%$ CI $[-0.0033, 0.0829]$). When the network size increases to $N = 5{,}000$, reduced sampling variability allows a modest yet statistically consistent damping effect in the heavier-tailed $\tau = 2.90$ ensemble to emerge ($\Delta \bar{R}_{\mathrm{all}} = 0.0286$, $95\%$ CI $[0.0109, 0.0463]$; $\Delta \bar{R}_{R > 0} = 0.0331$, $95\%$ CI $[0.0169, 0.0498]$). Overall, these results indicate that \textbf{$\boldsymbol{\tau = 3}$ does not induce an abrupt step change in transient oscillations at finite $\boldsymbol{N}$}; rather, the damping contrast grows progressively as network size increases and the degree exponents move farther apart.
+% ==============================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+% ==============================================================================
+
+Comparing finite-variance ($\tau = 3.5$) and infinite-variance ($\tau = 2.5$) power-law random networks reveals a clear finite-size regime shift between $N = 1{,}000$ and $N = 5{,}000$. At $N = 1{,}000$, early demographic extinctions ($31/100$ for $\tau = 3.5$ vs.\ $13/99$ for $\tau = 2.5$, Fisher $p = 0.0034$) and finite-size tail truncation mask the structural effect of broad degree heterogeneity, yielding higher unconditional wave averages for $\tau = 2.5$ despite indistinguishable conditional rebound amplitudes ($R > 0$). Increasing the system size to $N = 5{,}000$ eliminates early extinctions ($0/100$ in both regimes) and allows the upper tail of super-hubs to emerge: from Eq.~\eqref{eq:powerlaw_sampling}, the natural upper cutoff $k_{\max} \sim N^{1/(\tau-1)}$ for $\tau = 2.5$ scales as $N^{2/3}$ (growing from $1{,}000^{2/3} \approx 100$ at $N = 1{,}000$ to $5{,}000^{2/3} \approx 292$ at $N = 5{,}000$, compared to $N^{2/5} \approx 16$ vs.\ $30$ for $\tau = 3.5$), and the second-wave amplitude reverses sharply ($\bar{R} = 0.1406$ for $\tau = 2.5$ vs.\ $0.2957$ for $\tau = 3.5$, $95\%$ CI $[0.1299, 0.1810]$). We hypothesize that the observed suppression in the second wave stems from a desynchronization mechanism induced by super-hubs: because high-degree nodes remain densely interconnected and continually reinfect one another as soon as immunity wanes, they prevent the coherent population-wide susceptible accumulation and synchronized rebound observed in the more regular $\tau = 3.5$ topology.
+
+% ==============================================================================
+\section{AI Use Recap}
+% ==============================================================================
+
+An AI assistant was used to help organize the manuscript structure, clarify mathematical derivations and statistical explanations, and refine the prose based on the authors' experimental outputs and outline notes. No new simulations or synthetic numerical results were generated by the AI; all mathematical statements, citations, and numerical summaries remain verified by the student authors.
+
+% ==============================================================================
+\clearpage
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{2pt}
+
+\bibitem{RozhnovaNunes}
+G.~Rozhnova and A.~Nunes,
+\newblock ``SIRS dynamics on random networks: simulations and analytical models,''
+\newblock in \emph{Complex Sciences: First International Conference, Complex 2009, Revised Papers, Part I}, Lecture Notes of the Institute for Computer Sciences, Social-Informatics and Telecommunications Engineering, vol.~4, pp.~792--797, Springer, 2009.
+\newblock \href{https://doi.org/10.1007/978-3-642-02466-5_78}{doi:10.1007/978-3-642-02466-5\_78}.
+
+\bibitem{PastorSatorras}
+R.~Pastor-Satorras, C.~Castellano, P.~Van Mieghem, and A.~Vespignani,
+\newblock ``Epidemic processes in complex networks,''
+\newblock \emph{Reviews of Modern Physics}, 87(3):925--979, 2015.
+\newblock \href{https://doi.org/10.1103/RevModPhys.87.925}{doi:10.1103/RevModPhys.87.925}.
+
+\bibitem{Gillespie1976}
+D.~T. Gillespie,
+\newblock ``A general method for numerically simulating the stochastic time evolution of coupled chemical reactions,''
+\newblock \emph{Journal of Computational Physics}, 22(4):403--434, 1976.
+\newblock \href{https://doi.org/10.1016/0021-9991(76)90041-3}{doi:10.1016/0021-9991(76)90041-3}.
+
+\bibitem{Gillespie1977}
+D.~T. Gillespie,
+\newblock ``Exact stochastic simulation of coupled chemical reactions,''
+\newblock \emph{The Journal of Physical Chemistry}, 81(25):2340--2361, 1977.
+\newblock \href{https://doi.org/10.1021/j100540a008}{doi:10.1021/j100540a008}.
+
+\bibitem{BenderCanfield}
+E.~A. Bender and E.~R. Canfield,
+\newblock ``The asymptotic number of labeled graphs with given degree sequences,''
+\newblock \emph{Journal of Combinatorial Theory, Series A}, 24(3):296--307, 1978.
+\newblock \href{https://doi.org/10.1016/0097-3165(78)90059-6}{doi:10.1016/0097-3165(78)90059-6}.
+
+\bibitem{Bollobas}
+B.~Bollob\'as,
+\newblock ``A probabilistic proof of an asymptotic formula for the number of labelled regular graphs,''
+\newblock \emph{European Journal of Combinatorics}, 1(4):311--316, 1980.
+\newblock \href{https://doi.org/10.1016/S0195-6698(80)80030-8}{doi:10.1016/S0195-6698(80)80030-8}.
+
+\bibitem{Fosdick}
+B.~K. Fosdick, D.~B. Larremore, J.~Nishimura, and J.~Ugander,
+\newblock ``Configuring random graph models with fixed degree sequences,''
+\newblock \emph{SIAM Review}, 60(2):315--355, 2018.
+\newblock \href{https://doi.org/10.1137/16M1087175}{doi:10.1137/16M1087175}.
+
+\bibitem{Ray}
+J.~Ray, A.~Pinar, and C.~Seshadhri,
+\newblock ``A stopping criterion for Markov chains when generating independent random graphs,''
+\newblock \emph{Journal of Complex Networks}, 3(2):204--220, 2015.
+\newblock \href{https://doi.org/10.1093/comnet/cnu041}{doi:10.1093/comnet/cnu041}.
+
+\bibitem{Ray2012}
+J.~Ray, A.~Pinar, and C.~Seshadhri,
+\newblock ``Are we there yet? When to stop a Markov chain while generating random graphs,''
+\newblock in \emph{Algorithms and Models for the Web Graph}, Lecture Notes in Computer Science, vol.~7323, pp.~153--164, Springer, 2012.
+\newblock \href{https://doi.org/10.1007/978-3-642-30541-2_12}{doi:10.1007/978-3-642-30541-2\_12}.
+
+\bibitem{Bartlett}
+M.~S. Bartlett,
+\newblock ``On the theoretical specification and sampling properties of autocorrelated time-series,''
+\newblock \emph{Supplement to the Journal of the Royal Statistical Society}, 8(1):27--41, 1946.
+\newblock \href{https://doi.org/10.2307/2983611}{doi:10.2307/2983611}.
+
+\bibitem{BoxJenkins}
+G.~E.~P. Box, G.~M. Jenkins, and G.~C. Reinsel,
+\newblock \emph{Time Series Analysis: Forecasting and Control}, 5th ed., Wiley, 2015.
+
+\bibitem{HoeffdingRobbins}
+W.~Hoeffding and H.~Robbins,
+\newblock ``The central limit theorem for dependent random variables,''
+\newblock \emph{Duke Mathematical Journal}, 15(3):773--780, 1948.
+\newblock \href{https://doi.org/10.1215/S0012-7094-48-01568-3}{doi:10.1215/S0012-7094-48-01568-3}.
+
+\bibitem{Dieng}
+S.~Dieng, P.~Michel, A.~Guindo, K.~Sallah, E.~H. Ba, B.~Ciss\'e, M.~P. Carrieri, C.~Sokhna, and J.~Gaudart,
+\newblock ``Application of Functional Data Analysis to Identify Patterns of Malaria Incidence, to Guide Targeted Control Strategies,''
+\newblock \emph{International Journal of Environmental Research and Public Health}, 17(11):4168, 2020.
+\newblock \href{https://doi.org/10.3390/ijerph17114168}{doi:10.3390/ijerph17114168}.
+
+\bibitem{EilersMarx}
+P.~H.~C. Eilers and B.~D. Marx,
+\newblock ``Flexible smoothing with B-splines and penalties,''
+\newblock \emph{Statistical Science}, 11(2):89--121, 1996.
+\newblock \href{https://doi.org/10.1214/ss/1038425655}{doi:10.1214/ss/1038425655}.
+
+\bibitem{Fisher1922}
+R.~A. Fisher,
+\newblock ``On the interpretation of $\chi^2$ from contingency tables, and the calculation of P,''
+\newblock \emph{Journal of the Royal Statistical Society}, 85(1):87--94, 1922.
+\newblock \href{https://doi.org/10.2307/2340521}{doi:10.2307/2340521}.
+
+\bibitem{Efron1979}
+B.~Efron,
+\newblock ``Bootstrap methods: another look at the jackknife,''
+\newblock \emph{The Annals of Statistics}, 7(1):1--26, 1979.
+\newblock \href{https://doi.org/10.1214/aos/1176344552}{doi:10.1214/aos/1176344552}.
+
+\end{thebibliography}
+
+% ==============================================================================
+\clearpage
+\appendix
+\section{Asymptotic Null Distribution of Lag-One Assortativity Autocorrelation}
+\label{app:acf_proof}
+
+To justify the reference acceptance band $\pm 1.96/\sqrt{M}$ used in Section~\ref{sec:graph_decorr} to assess structural decorrelation across sampled graphs, we derive the asymptotic null distribution of the sample lag-one autocorrelation $\widehat{\rho}_1$.
+
+Let $r_0, r_1, \dots, r_{M-1}$ be independent and identically distributed (i.i.d.) random variables with finite mean $\mu_r = \mathbb{E}[r_t]$ and finite nonzero variance $\sigma_r^2 = \operatorname{Var}(r_t) \in (0, \infty)$. Write $Z_t = r_t - \mu_r$ and $\bar{r} = M^{-1}\sum_{t=0}^{M-1} r_t$. Scaling the sample lag-one autocorrelation by $\sqrt{M}$ gives
+\[
+    \sqrt{M}\,\widehat{\rho}_1
+    = \frac{\frac{1}{\sqrt{M}}\sum_{t=0}^{M-2}(r_t - \bar{r})(r_{t+1} - \bar{r})}
+           {\frac{1}{M}\sum_{t=0}^{M-1}(r_t - \bar{r})^2}
+    =: \frac{N_M}{D_M}.
+\]
+By the Weak Law of Large Numbers, the sample variance in the denominator satisfies $D_M \xrightarrow{p} \sigma_r^2$ as $M \to \infty$. Substituting $r_t - \bar{r} = Z_t - \bar{Z}$ (with $\bar{Z} = M^{-1}\sum_{t=0}^{M-1} Z_t$) into the numerator $N_M$ and expanding yields
+\[
+    N_M
+    = \frac{1}{\sqrt{M}}\sum_{t=0}^{M-2} Z_t Z_{t+1}
+    - \left(\sqrt{M}\,\bar{Z}\right)\left(\frac{1}{M}\sum_{t=0}^{M-2}(Z_t + Z_{t+1})\right)
+    + \frac{M-1}{M^{3/2}}\left(\sqrt{M}\,\bar{Z}\right)^2.
+\]
+By the classical Central Limit Theorem, $\sqrt{M}\,\bar{Z} \xrightarrow{d} \mathcal{N}(0, \sigma_r^2)$, so $\sqrt{M}\,\bar{Z} = O_p(1)$. Since $\frac{1}{M}\sum_{t=0}^{M-2}(Z_t + Z_{t+1}) \xrightarrow{p} 2\mathbb{E}[Z_0] = 0$ by the Law of Large Numbers and $(M-1)/M^{3/2} \to 0$, the last two terms vanish in probability ($o_p(1)$).
+
+Define $Y_t = Z_t Z_{t+1}$ for $t \ge 0$. The stationary sequence $\{Y_t\}$ is $1$-dependent because for any $s - r > 1$, the index sets $\{r, r+1\}$ and $\{s, s+1\}$ are disjoint, rendering $Y_r$ and $Y_s$ mutually independent. Moreover, by independence of $Z_t$, $Z_{t+1}$, and $Z_{t+2}$,
+\[
+    \mathbb{E}[Y_t] = 0, \qquad
+    \operatorname{Var}(Y_t) = \mathbb{E}[Z_t^2]\,\mathbb{E}[Z_{t+1}^2] = \sigma_r^4, \qquad
+    \operatorname{Cov}(Y_t, Y_{t+1}) = \mathbb{E}[Z_t]\,\mathbb{E}[Z_{t+1}^2]\,\mathbb{E}[Z_{t+2}] = 0.
+\]
+Applying the Central Limit Theorem for $m$-dependent stationary sequences \cite{HoeffdingRobbins} with $m = 1$ yields
+\[
+    \frac{1}{\sqrt{M}}\sum_{t=0}^{M-2} Y_t \xrightarrow{d} \mathcal{N}(0, \sigma_r^4),
+\]
+consistent with Bartlett's asymptotic variance formula $\operatorname{Var}(\widehat{\rho}_1) \approx 1/M$ \cite{Bartlett,BoxJenkins}. Finally, combining $N_M \xrightarrow{d} \mathcal{N}(0, \sigma_r^4)$ with $D_M \xrightarrow{p} \sigma_r^2 > 0$ via Slutsky's theorem establishes
+\[
+    \sqrt{M}\,\widehat{\rho}_1 = \frac{N_M}{D_M} \xrightarrow{d} \frac{\mathcal{N}(0, \sigma_r^4)}{\sigma_r^2} \stackrel{d}{=} \mathcal{N}(0, 1).
+\]
+Hence, under the null hypothesis of serial independence, $\widehat{\rho}_1$ is asymptotically normal with mean $0$ and standard error $1/\sqrt{M}$, giving the two-sided $95\%$ acceptance band $\pm 1.96/\sqrt{M}$ ($\pm 0.196$ for $M = 100$).
+
+\end{document}

@@ -80,6 +80,10 @@ def validate_input(config: Mapping) -> dict:
     missing = required - config.keys()
     if missing:
         raise ValueError(f"experiment input is missing: {', '.join(sorted(missing))}")
+    if "wave_search_window_multiplier" in config:
+        raise ValueError(
+            "wave_search_window_multiplier was merged into t_wave_multiplier; remove the old key"
+        )
     for role in ("pivot", "other"):
         descriptor = config["model_roles"][role]
         if not descriptor.get("model_id") or float(descriptor["tau"]) <= 1:
@@ -105,6 +109,15 @@ def validate_input(config: Mapping) -> dict:
     
     if not math.isfinite(float(config["initial_infected_fraction"])) or not 0 < float(config["initial_infected_fraction"]) <= 1:
         raise ValueError("initial_infected_fraction must be in (0, 1]")
+    if not math.isclose(
+        float(config["initial_infected_fraction"]),
+        wave_finder.INITIAL_INFECTED_FRACTION,
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    ):
+        raise ValueError(
+            "the configured wave measure currently requires initial_infected_fraction=0.01"
+        )
     for name in ("simulation_time", "nodes_per_graph", "graphs_per_model", "bootstrap_resamples"):
         if not isinstance(config[name], int) or isinstance(config[name], bool) or config[name] <= 0:
             raise ValueError(f"{name} must be a positive integer")
@@ -258,6 +271,10 @@ def run_experiment(input_path: str | Path = DEFAULT_INPUT) -> Path:
                 model_id=descriptor["model_id"], seed=graph_seeds[role],
                 render_png=config["extensive_generation"],
             )
+        graph_generator.diagnose_saved_graph_ensembles(
+            output / "generated_graphs",
+            output_path=output / "generated_graphs" / "graph_mixing_diagnostics.json",
+        )
         _record_stage(output, manifest, "graph_generation", "complete")
 
         pivot_rate = float(config["parameters"]["pivot"]["lambda"])

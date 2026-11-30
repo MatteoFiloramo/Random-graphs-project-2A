@@ -9,7 +9,8 @@ JSON array of neighbor arrays so the SIRS simulator can consume it directly.
 The requested 5|E| length is counted in attempted Markov-chain transitions,
 with invalid switches treated as self-transitions. When an output directory is
 provided, each graph's adjacency, component summary, and visualization SVG are
-saved there.
+saved there. Batch metadata include switch acceptance and consecutive-sample
+edge-overlap diagnostics.
 """
 
 from __future__ import annotations
@@ -141,6 +142,95 @@ def havel_hakimi(degrees: Sequence[int]) -> Adjacency:
 
 def _edge_list(graph: Mapping[int, Iterable[int]]) -> list[tuple[int, int]]:
     return [(u, v) for u in graph for v in graph[u] if u < v]
+
+
+def _edge_set_from_adjacency(adjacency: Sequence[Sequence[int]]) -> set[tuple[int, int]]:
+    """Return each undirected edge once from array-of-neighbours adjacency."""
+    return {
+        (u, int(v))
+        for u, neighbours in enumerate(adjacency)
+        for v in neighbours
+        if u < int(v)
+    }
+
+
+def _sample_lag1_autocorrelation(values: Sequence[float]) -> float | None:
+    """Compute the sample lag-one ACF, normalized by the full-series variance."""
+    if len(values) < 2:
+        return None
+    mean = sum(values) / len(values)
+    denominator = sum((value - mean) ** 2 for value in values)
+    if denominator == 0.0:
+        return None
+    numerator = sum(
+        (values[index] - mean) * (values[index + 1] - mean)
+        for index in range(len(values) - 1)
+    )
+    return numerator / denominator
+
+
+def _sampling_diagnostics(samples: Sequence[dict], edge_count: int) -> dict:
+    """Attach per-sample switch and overlap diagnostics and summarize the batch."""
+    overlaps: list[float] = []
+    previous_edges: set[tuple[int, int]] | None = None
+    for sample in samples:
+        attempts = int(sample["proposal_attempts"])
+        accepted = int(sample["accepted_swaps"])
+        sample["switch_acceptance_rate"] = accepted / attempts if attempts else None
+        current_edges = _edge_set_from_adjacency(sample["adjacency"])
+        if previous_edges is None:
+            sample["shared_edge_count_with_previous_saved_graph"] = None
+            sample["shared_edge_fraction_with_previous_saved_graph"] = None
+        else:
+            shared = len(previous_edges & current_edges)
+            fraction = shared / edge_count if edge_count else None
+            sample["shared_edge_count_with_previous_saved_graph"] = shared
+            sample["shared_edge_fraction_with_previous_saved_graph"] = fraction
+            if fraction is not None:
+                overlaps.append(fraction)
+        previous_edges = current_edges
+
+    attempts = sum(int(sample["proposal_attempts"]) for sample in samples)
+    accepted = sum(int(sample["accepted_swaps"]) for sample in samples)
+    rejected = attempts - accepted
+    return {
+        "sample_count": len(samples),
+        "proposal_attempts": attempts,
+        "accepted_swaps": accepted,
+        "rejected_proposals": rejected,
+        "switch_acceptance_rate": accepted / attempts if attempts else None,
+        "consecutive_saved_graph_pairs": len(overlaps),
+        "mean_fraction_shared_edges_between_consecutive_saved_graphs": (
+            sum(overlaps) / len(overlaps) if overlaps else None
+        ),
+        "lag1_autocorrelation_of_shared_edge_fraction": _sample_lag1_autocorrelation(overlaps),
+        "lag1_autocorrelation_sample_size": len(overlaps),
+        "edge_overlap_definition": (
+            "For each adjacent saved pair, shared undirected edges divided by the fixed edge count; "
+            "the mean is over adjacent pairs and the lag-one ACF is computed on that overlap series, "
+            "centered by its full-series mean and normalized by its full-series sum of squared deviations."
+        ),
+    }
+
+
+def _sampling_procedure(edge_count: int) -> dict:
+    proposals = 5 * edge_count
+    return {
+        "initial_realization": "Havel-Hakimi",
+        "initialization_graph_saved_as_graph_0000": False,
+        "proposals_before_graph_0001": proposals,
+        "additional_burn_in_proposals": 0,
+        "proposals_between_saved_graphs": proposals,
+        "edge_selection_rule": (
+            "Select two distinct undirected edges uniformly without replacement."
+        ),
+        "cross_pairing_rule": "Select one of the two cross-pairings with probability 1/2.",
+        "invalid_proposal_rule": (
+            "Proposals with shared endpoints, self-loops, or duplicate edges are rejected "
+            "as self-transitions and remain included in the proposal count."
+        ),
+        "degree_sequence_preserved": True,
+    }
 
 
 def edge_switch_chain(
@@ -276,6 +366,8 @@ def generate_graphs(
             }
         )
 
+    sampling_diagnostics = _sampling_diagnostics(results, edge_count)
+    sampling_procedure = _sampling_procedure(edge_count)
     result = {
         "tau": tau,
         "requested_n": n,
@@ -284,6 +376,21 @@ def generate_graphs(
         "seed": seed,
         "degrees": degrees,
         "edge_count": edge_count,
+        "sampling_procedure": sampling_procedure,
+        "sampling_diagnostics": sampling_diagnostics,
+        "connectivity_summary": {
+            "connected_graph_count": sum(
+                len(sample["component_sizes"]) == 1 for sample in results
+            ),
+            "disconnected_graph_count": sum(
+                len(sample["component_sizes"]) > 1 for sample in results
+            ),
+            "disconnected_graph_ids": [
+                f"graph_{int(sample['sample']):04d}"
+                for sample in results
+                if len(sample["component_sizes"]) > 1
+            ],
+        },
         "samples": results,
     }
     if output_dir is not None:
@@ -306,16 +413,22 @@ def generate_graphs(
                         "accepted_swaps": sample["accepted_swaps"],
                         "proposal_attempts": sample["proposal_attempts"],
                         "rejected_proposals": sample["rejected_proposals"],
+                        "switch_acceptance_rate": sample["switch_acceptance_rate"],
+                        "shared_edge_count_with_previous_saved_graph": sample[
+                            "shared_edge_count_with_previous_saved_graph"
+                        ],
+                        "shared_edge_fraction_with_previous_saved_graph": sample[
+                            "shared_edge_fraction_with_previous_saved_graph"
+                        ],
                     },
                     indent=2,
                 )
                 + "\n",
                 encoding="utf-8",
             )
+        metadata = {key: value for key, value in result.items() if key != "samples"}
         (directory / "metadata.json").write_text(
-            json.dumps({key: value for key, value in result.items() if key != "samples"}, indent=2)
-            + "\n",
-            encoding="utf-8",
+            json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
         )
         with (directory / "components.csv").open("w", newline="", encoding="utf-8") as stream:
             writer = csv.writer(stream)
@@ -340,6 +453,11 @@ def save_graph_batch(
     """Write one generated graph batch and its metadata to the run folder."""
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
+    sampling_diagnostics = batch.get("sampling_diagnostics")
+    if sampling_diagnostics is None:
+        sampling_diagnostics = _sampling_diagnostics(
+            batch["samples"], int(batch["edge_count"])
+        )
     disconnected = []
     for sample in batch["samples"]:
         graph_id = f"graph_{int(sample['sample']):04d}"
@@ -352,7 +470,9 @@ def save_graph_batch(
         (directory / f"{graph_id}_components.json").write_text(
             json.dumps({key: sample[key] for key in (
                 "component_sizes", "component_relative_sizes", "accepted_swaps",
-                "proposal_attempts", "rejected_proposals",
+            "proposal_attempts", "rejected_proposals", "switch_acceptance_rate",
+            "shared_edge_count_with_previous_saved_graph",
+            "shared_edge_fraction_with_previous_saved_graph",
             )}, indent=2) + "\n",
             encoding="utf-8",
         )
@@ -370,8 +490,11 @@ def save_graph_batch(
         "degree_sequence": batch["degrees"], "generation_seed": seed,
         "graph_generation_method": "sample/repair degree sequence; Havel-Hakimi; degree-preserving edge-switch chain",
         "chain_proposals_per_graph": 5 * batch["edge_count"],
+        "sampling_procedure": _sampling_procedure(int(batch["edge_count"])),
+        "sampling_diagnostics": sampling_diagnostics,
         "disconnected_graphs": disconnected,
         "disconnected_count": len(disconnected),
+        "connected_count": len(batch["samples"]) - len(disconnected),
         "rendered_png": render_png,
     }
     (directory / "metadata.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -383,6 +506,127 @@ def save_graph_batch(
                 writer.writerow([sample["sample"], component, size,
                                  sample["component_relative_sizes"][component - 1]])
     return summary
+
+
+def diagnose_saved_graph_ensembles(
+    data_root: str | Path,
+    *,
+    output_path: str | Path | None = None,
+    min_lag: int = 20,
+) -> dict:
+    """Measure overlap decay and degree-assortativity dependence in saved ensembles.
+
+    Reads ``experiment_material_N=.../generated_graphs/{pivot,other}/graph_####.json``
+    files. This is a read-only post-processing diagnostic; it does not generate
+    graphs or modify the edge-switch chain.
+    """
+    import statistics
+    import re
+    import networkx as nx
+
+    if min_lag < 1:
+        raise ValueError("min_lag must be at least 1")
+    root = Path(data_root)
+    ensembles = []
+    if (root / "pivot").is_dir() and (root / "other").is_dir():
+        batch_dirs = [(root, None)]
+    else:
+        batch_dirs = []
+        for candidate in sorted(root.glob("experiment_material_*_N=*/generated_graphs")):
+            match = re.search(r"N=(\d+)$", candidate.parent.name)
+            if match:
+                batch_dirs.append((candidate, int(match.group(1))))
+    for batch_dir, configured_n in batch_dirs:
+        for role in ("pivot", "other"):
+            role_dir = batch_dir / role
+            paths = sorted(role_dir.glob("graph_*.json"),
+                           key=lambda path: int(re.search(r"graph_(\d+)\.json$", path.name).group(1))
+                           if re.search(r"graph_(\d+)\.json$", path.name) else -1)
+            paths = [path for path in paths if re.fullmatch(r"graph_\d+\.json", path.name)]
+            if not paths:
+                raise FileNotFoundError(f"no saved graph JSON files in {role_dir}")
+
+            edge_sets, assortativities, node_count = [], [], None
+            for path in paths:
+                record = json.loads(path.read_text(encoding="utf-8"))
+                adjacency = record.get("adjacency", record)
+                graph = nx.Graph()
+                graph.add_nodes_from(range(len(adjacency)))
+                graph.add_edges_from((u, int(v)) for u, row in enumerate(adjacency) for v in row if u < int(v))
+                if node_count is None:
+                    node_count = graph.number_of_nodes()
+                elif node_count != graph.number_of_nodes():
+                    raise ValueError(f"node count varies within {role_dir}")
+                edges = {tuple(sorted((int(u), int(v)))) for u, v in graph.edges()}
+                edge_sets.append(edges)
+                value = nx.degree_assortativity_coefficient(graph)
+                assortativities.append(float(value) if math.isfinite(value) else None)
+
+            edge_count = len(edge_sets[0])
+            if edge_count == 0 or any(len(edges) != edge_count for edges in edge_sets):
+                raise ValueError(f"edge count is zero or not constant within {role_dir}")
+            m = len(edge_sets)
+            n = node_count if configured_n is None else configured_n
+            overlap_by_lag = {}
+            for lag in (1, 2, 5, 10, 20):
+                values = [len(edge_sets[t] & edge_sets[t + lag]) / edge_count
+                          for t in range(m - lag)] if m > lag else []
+                overlap_by_lag[str(lag)] = {
+                    "pair_count": len(values),
+                    "mean": statistics.mean(values) if values else None,
+                    "sd": statistics.stdev(values) if len(values) > 1 else (0.0 if values else None),
+                }
+            adjacent = [len(edge_sets[t] & edge_sets[t + 1]) / edge_count for t in range(m - 1)]
+            far = [len(edge_sets[t] & edge_sets[s]) / edge_count
+                   for t in range(m) for s in range(t + min_lag, m)]
+            valid_r = [value for value in assortativities if value is not None]
+            rho = None
+            if len(assortativities) > 2 and all(value is not None for value in assortativities):
+                left, right = assortativities[:-1], assortativities[1:]
+                if statistics.pstdev(left) > 0 and statistics.pstdev(right) > 0:
+                    rho = sum((a - statistics.mean(left)) * (b - statistics.mean(right))
+                              for a, b in zip(left, right)) / math.sqrt(
+                                  sum((a - statistics.mean(left)) ** 2 for a in left)
+                                  * sum((b - statistics.mean(right)) ** 2 for b in right))
+            ensembles.append({
+                "N": n, "role": role, "edge_count": edge_count, "graph_count": m,
+                "graph_ids": [path.stem for path in paths], "min_far_lag": min_lag,
+                "overlap_lag1": {"mean": statistics.mean(adjacent) if adjacent else None,
+                                 "sd": statistics.stdev(adjacent) if len(adjacent) > 1 else None,
+                                 "min": min(adjacent) if adjacent else None,
+                                 "max": max(adjacent) if adjacent else None},
+                "far_pair_overlap": {"pair_count": len(far),
+                                     "mean": statistics.mean(far) if far else None,
+                                     "sd": statistics.stdev(far) if len(far) > 1 else None},
+                "consecutive_overlap_excess": (statistics.mean(adjacent) - statistics.mean(far)
+                                                if adjacent and far else None),
+                "mean_overlap_by_lag": overlap_by_lag,
+                "degree_assortativity": {
+                    "values": assortativities,
+                    "mean": statistics.mean(valid_r) if valid_r else None,
+                    "sd": statistics.stdev(valid_r) if len(valid_r) > 1 else None,
+                    "lag1_pearson_correlation": rho,
+                },
+            })
+
+    expected_ensembles = 2 if len(batch_dirs) == 1 and batch_dirs[0][0] == root else 4
+    if len(ensembles) != expected_ensembles:
+        raise ValueError(f"expected {expected_ensembles} (N, role) ensembles; found {len(ensembles)}")
+    result = {"schema_version": 1, "method": "exact edge-set overlaps; NetworkX degree assortativity",
+              "min_far_lag": min_lag, "ensembles": ensembles}
+    destination = Path(output_path) if output_path else root / "graph_mixing_diagnostics.json"
+    destination.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+    print("N    |E|    M   Overlap1 mean ± sd   Overlap_rand mean ± sd   Delta   assortativity mean ± sd   rho1")
+    for item in ensembles:
+        o1, far, assort = item["overlap_lag1"], item["far_pair_overlap"], item["degree_assortativity"]
+        fmt = lambda value: "n/a" if value is None else f"{value:.6f}"
+        print(f"{item['N']:<5}{item['edge_count']:<7}{item['graph_count']:<5}"
+              f"{fmt(o1['mean'])} ± {fmt(o1['sd'])}   {fmt(far['mean'])} ± {fmt(far['sd'])}   "
+              f"{fmt(item['consecutive_overlap_excess'])}   {fmt(assort['mean'])} ± {fmt(assort['sd'])}   "
+              f"{fmt(assort['lag1_pearson_correlation'])}")
+    print(f"Saved: {destination}")
+    return result
 
 
 def _save_graph_png(path: Path, adjacency: Sequence[Sequence[int]], graph_id: str) -> None:
