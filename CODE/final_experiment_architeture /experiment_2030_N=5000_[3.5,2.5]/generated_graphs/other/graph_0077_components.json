@@ -1,0 +1,14 @@
+{
+  "component_sizes": [
+    5000
+  ],
+  "component_relative_sizes": [
+    1.0
+  ],
+  "accepted_swaps": 55976,
+  "proposal_attempts": 56965,
+  "rejected_proposals": 989,
+  "switch_acceptance_rate": 0.9826384622136399,
+  "shared_edge_count_with_previous_saved_graph": 99,
+  "shared_edge_fraction_with_previous_saved_graph": 0.008689546212586677
+}

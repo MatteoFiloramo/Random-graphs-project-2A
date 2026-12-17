@@ -48,3 +48,10 @@ week, commit and push every outstanding record and submit the relevant GitHub
 commit link through the course's learning system. If more than one active
 branch contains new prompt records, submit a checkpoint for each of them. An
 unfinished branch may be checkpointed without being merged.
+
+## Current project close-out
+
+The final report review and AI-memory update on 2026-12-17 are recorded in
+`2026-12-17-matteo-final-project-review.md`. Earlier session records remain
+historical and were not rewritten; consult `AI/STATUS.md` for the final
+handoff and unresolved report/data consistency findings.

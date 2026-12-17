@@ -26,6 +26,21 @@ Use IDs ATT-001, ATT-002, and so on.
 
 ## Attempts
 
+### ATT-007 — Final manuscript quality review and AI-record close-out
+
+- **Date:** 2026-12-17
+- **Question or goal:** Assess the report in `DELIVERABLES` and bring the project AI records up to date with the manuscript and current experiment folders.
+- **Origin of the approach:** Student-directed final-project review; audit and synthesis by AI.
+- **Method tried:** Read the final report source and current AI project/method/experiment records; inspect the current working-tree inventory and selected seed-run statistics; compare reported methods and conclusions with archived provenance and previous audit findings. Update project memory and the end-of-project logs without editing the report.
+- **Outcome:** Review and record updates completed; manuscript claims were not independently re-run or re-proved.
+- **Evidence:** Main report source; `experiment_2021` through `experiment_2025` N=5,000 summary JSONs; existing EXP-008/EXP-010 audit; working-tree status.
+- **Quality assessment:** Strong coherent structure and broader synthesis than the older AI handoff: the report now includes a finite-size comparison, a near-$\tau=3$ pair, a consistent HMF threshold derivation, a mean-field damping analysis, graph diagnostics, and seed robustness. The conclusion should remain explicitly finite-configuration. Main concerns are q=0.62 output versus q=0.63 declared, missing retained N=1,000 full-run artifacts, seed-robustness horizon $3T_{\rm wave}$ versus primary horizon $2.5T_{\rm wave}$, independence claims from finite graph-chain diagnostics, and causal language about hubs that is not directly isolated.
+- **Specific inconsistency found:** The robustness text calls seed 2022's interval $[-0.0464,0.0153]$ an interval for a difference in proportions/incidence. The saved JSON shows it is the bootstrap interval for mean-R difference. Both groups have 100/100 significant waves, making the observed incidence difference zero. The statement that incidence differs significantly in 10/11 seeds therefore needs correction or separate supporting output.
+- **What the review did not establish:** It did not compile/render the PDF, re-run simulations/statistics, verify all bibliography items, independently rederive the appendix's autocorrelation limit or all numerical mean-field outputs, or audit all seed manifests and trajectory files.
+- **Next step:** Authors review the findings and update the submitted report or preserve a dated note of accepted limitations. Commit/push the AI records together with the work they document when appropriate.
+- **Related decision, source, experiment, data, or proof IDs:** DEC-011; EXP-011/EXP-012; PRF-001–PRF-003; existing SRC-001–SRC-003.
+- **Related prompt log, commit, or pull request:** `AI/PROMPTS/2026-12-17-matteo-final-project-review.md`; no commit or pull request created.
+
 ### ATT-006 — Separate calibration exclusions from final inference
 
 - **Date:** 2026-11-30

@@ -14,6 +14,10 @@ group member has opened and checked the source.
 
 ## Sources
 
+### Final-manuscript bibliography note — 2026-12-17
+
+The final report's bibliography now covers the SIRS background, power-law networks, heterogeneous mean-field theory, smoothing, statistical methods, and graph-chain diagnostics (including additional sources such as Hethcote; Alonso, McKane, and Pascual; Rozhnova and Nunes; Pastor-Satorras and Vespignani; Eilers and Marx; and Box, Jenkins, and Reinsel). This close-out read the bibliography in `DELIVERABLES/SIRS_epidemic_waves.tex` but did **not** independently open and verify every cited source or each claim attributed to it. Those references are therefore manuscript bibliography entries, not newly checked sources. The three graph-sampling sources below retain their earlier checked status and scope; the other manuscript references should be source-checked by the authors before final submission if that has not already been done.
+
 ### SRC-001 — A stopping criterion for Markov chains when generating independent random graphs
 
 - **Status:** CHECKED

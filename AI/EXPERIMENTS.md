@@ -18,6 +18,8 @@ Use IDs `EXP-001`, `EXP-002`, and so on.
 | EXP-006 | Repeat test_2 at intermediate immunity loss | Infected percentage and extinction time | Same graphs; lambda=0.6, mu=0.02, initial 1% | run; temporary outputs | /tmp/test_2_mu_0_02/ |
 | EXP-007 | Earlier calibrated continuous-time SIRS wave comparison | Early extinction; all-run and positive-R mean comparisons | N=1,000; 100 graphs/model; lambda pivot=0.75, calibrated other=0.28; eta=0.1, mu=1; T_wave=22 | historical; full outputs replaced by EXP-008 | Previous contents of CODE/final_experiment_architeture /experiment_material_2026/ are not retained |
 | EXP-008 | N=5,000 calibrated continuous-time SIRS wave comparison | Early extinction; all-run and positive-R mean R | N=5,000; 100 graphs/model; lambda pivot=1.39, calibrated other=0.69; eta=0.14, mu=1; T_wave cutoff=17.9143 | complete; audit found input/output mismatch | CODE/final_experiment_architeture /experiment_material_2026/ |
+| EXP-011 | Final-manuscript integrated comparisons | Finite-size, near-threshold, and mean-field results | Main and near-threshold pairs at N=1,000 and 5,000 | reported; partly reproducible from retained archive | DELIVERABLES/SIRS_epidemic_waves.tex |
+| EXP-012 | N=5,000 multi-seed robustness runs | All-run mean-R difference and bootstrap interval | Seeds 2020–2030; 100 graphs/model; saved horizon 3 T_wave | summaries present; horizon differs from main report | CODE/final_experiment_architeture /experiment_{seed}_N=5000_[3.5,2.5]/ |
 | EXP-010 | Graph-chain overlap diagnostics and early-extinction R recoding | Switch acceptance; adjacent graph overlap; lag-1 overlap ACF; recoded R means | Saved N=1,000 and N=5,000 graph batches; 100 graphs per role | completed as read-only post-processing; no simulations rerun | DELIVERABLES/Report.tex; graph-generator metadata schema |
 | EXP-009 | Shared multiplier sensitivity for wave search and early extinction | Early-extinction status, second-wave status, R, and P2 delay | Existing N=5,000 trajectories; compare 2.2, 2.5, and 3.0 `T_wave` after P1 | planned; not run as an official reanalysis | Preserve EXP-008 artifacts; write any accepted reanalysis separately |
 
@@ -62,6 +64,28 @@ Use IDs `EXP-001`, `EXP-002`, and so on.
 ---
 
 ## Experiments
+
+### EXP-012 — N=5,000 multi-seed robustness runs
+
+- **Question:** Check whether the sign and interval evidence for the $\tau=3.5$ versus $\tau=2.5$ second-wave ratio difference depends on the realized degree-sequence seed.
+- **Model/data:** Continuous-time SIRS runs with 100 trajectories per role at $N=5{,}000$, in the untracked folders `experiment_2021_N=5000_[3.5,2.5]` through `experiment_2030_N=5000_[3.5,2.5]` under `CODE/final_experiment_architeture /`. The manuscript also counts seed 2020, for 11 seeds total.
+- **Observable and method:** Each saved `statistics/statistics.json` reports significant-wave incidence and a two-sample bootstrap interval for the all-run mean-R difference. The manuscript states 10 of 11 intervals exclude zero; seed 2022 is the exception with interval $[-0.0464,0.0153]$.
+- **Horizon:** The inspected summaries record `cutoff_multiplier=3.0`, equivalent to $3T_{\rm wave}$. The main manuscript analysis specifies $2.5T_{\rm wave}$, so these runs are a supplementary seed check under a different detector horizon, not exact replications of the primary analysis.
+- **Selected saved results:** Seed 2021: means 0.2836/0.1558, difference 0.1278, interval [0.1097, 0.1455]. Seed 2022: 0.3041/0.3202, difference -0.0161, interval [-0.0464, 0.0153]. Seed 2023: 0.3104/0.2193, difference 0.0912, interval [0.0680, 0.1149]. Seed 2024: 0.3053/0.1589, difference 0.1464, interval [0.1293, 0.1634]. Seed 2025: 0.3249/0.1703, difference 0.1546, interval [0.1340, 0.1760]. The 2026–2030 summaries were not extracted individually during this close-out.
+- **Important report mismatch:** The manuscript labels seed 2022's $[-0.0464,0.0153]$ interval as a difference in proportions/incidence. The saved JSON identifies it as the bootstrap interval for the mean-R difference. Since all runs in both groups have $R>0$, the observed incidence difference is zero; the inspected output does not support a nontrivial incidence interval. Therefore the manuscript's claim of significant incidence differences in 10/11 seeds is not established by the saved summaries currently inspected.
+- **Limitations:** The run folders are untracked at this snapshot; this review did not verify every manifest, source-input hash, trajectory, or statistical computation. Bootstrap and Fisher analyses use run-level independence despite sequential graph chains. Different horizon from the main report limits direct comparability.
+- **Status:** Summary files inspected; full reproducibility review pending. Treat as supplementary evidence, not as a replacement for EXP-008.
+- **Related records:** DEC-011; ATT-007; `AI/PROMPTS/2026-12-17-matteo-final-project-review.md`.
+
+### EXP-011 — Final-manuscript integrated comparisons
+
+- **Question:** How does transient second-wave behavior vary across finite network sizes and exponent pairs, and how does the degree-based mean-field model compare?
+- **Model/data:** The final manuscript reports the main $(\tau=3.5,2.5)$ comparison at $N=1{,}000$ and $5{,}000$, near-boundary $(3.10,2.90)$ comparisons at both sizes, mean-field ODE/eigenvalue calculations, and graph diagnostics.
+- **Reported findings:** Main $N=1{,}000$ table reports early extinction 30/100 versus 7/100 and all-run mean R 0.1932 versus 0.2834 (pivot/other); conditional positive-R means 0.3220/0.3047. Main $N=5{,}000$ table reports early extinction 0/100 in both groups and all-run means 0.2957/0.1406. Near-boundary all-run means are 0.2801/0.2398 at $N=1{,}000$ and 0.2171/0.1884 at $N=5{,}000$. The mean-field table reports the threshold consistent with its displayed equations and predicts stronger damping at $\tau=2.5$, with much smaller R than the stochastic simulations.
+- **Evidence and qualification:** Values are transcribed from `DELIVERABLES/SIRS_epidemic_waves.tex`; they were not all independently recomputed here. Prior archive review found no retained full N=1,000 artifacts to reproduce the N=1,000 table. The main N=5,000 archived trajectories have q=0.62 metadata, while the input and report state q=0.63. The full result chain is therefore not reproducible from archived inputs as they stand.
+- **Interpretation:** Results support a finite-configuration association between broader degree heterogeneity and smaller R in the larger main comparison; the near-boundary difference is smaller. They do not prove an asymptotic transition at $\tau=3$ or establish the proposed hub mechanism causally.
+- **Status:** Reported in manuscript; provenance and numerical checks incomplete for this close-out.
+- **Related records:** ATT-007; DEC-011; PRF-002 and PRF-003; `AI/PROMPTS/2026-12-17-matteo-final-project-review.md`.
 
 ### EXP-006 — Repeat test_2 trajectories at lambda=0.6 and mu=0.02
 

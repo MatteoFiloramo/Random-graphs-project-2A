@@ -24,6 +24,18 @@ Use IDs `DEC-001`, `DEC-002`, and so on.
 
 ## Decisions
 
+### DEC-011 — Close out the project records against the final manuscript
+
+- **Date:** 2026-12-17
+- **Status:** active as a record-keeping decision; student review pending
+- **Decision:** Treat `DELIVERABLES/SIRS_epidemic_waves.tex` and its matching PDF as the final report snapshot for this close-out. Update the research-memory files to describe its finite-size main comparison, near-threshold extension, mean-field analysis, graph diagnostics, and seed-robustness section, while explicitly retaining reproducibility and inference limitations.
+- **Alternatives considered:** Leave the older AI records as the only project handoff; treat manuscript-reported values as independently verified outputs.
+- **Reason:** The report and experiment folders have changed materially since the November audit, while the AI memory still described earlier scope and results.
+- **Consequences or limitations:** This is documentation, not a validation or adoption of every numerical or mathematical claim. New seed folders are untracked and use $3T_{\rm wave}$, unlike the main report's $2.5T_{\rm wave}$. The saved seed-2022 interval labeled as an incidence/proportion interval in the manuscript is actually an interval for mean-R difference; the inspected output has 100/100 significant waves in both groups. The q=0.62/0.63 mismatch, missing retained N=1,000 full-run evidence, graph-chain dependence, and causal-mechanism uncertainty remain visible in the handoff.
+- **Approved by:** Requested by the student; review of exact record wording remains pending.
+- **Related attempt, source, experiment, data, or proof IDs:** ATT-007; EXP-011 and EXP-012; PRF-001 through PRF-003.
+- **Related prompt log, commit, or pull request:** `AI/PROMPTS/2026-12-17-matteo-final-project-review.md`; no commit or pull request created.
+
 ### DEC-010 — Keep calibration outliers in final analysis and test significant-wave incidence
 
 - **Date:** 2026-11-30

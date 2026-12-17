@@ -75,7 +75,7 @@ def validate_input(config: Mapping) -> dict:
     required = {
         "model_roles", "parameters", "initial_infected_fraction", "t_wave_multiplier",
         "smoothing_window", "simulation_time", "nodes_per_graph", "graphs_per_model",
-        "bootstrap_resamples", "master_seed", "extensive_generation", "output_directory",
+        "bootstrap_resamples", "master_seed", "extensive_generation",
     }
     missing = required - config.keys()
     if missing:
@@ -129,10 +129,12 @@ def validate_input(config: Mapping) -> dict:
         raise ValueError("extensive_generation must be true or false")
     if not math.isfinite(float(config["t_wave_multiplier"])) or float(config["t_wave_multiplier"]) <= 0:
         raise ValueError("t_wave_multiplier must be positive")
-    output = Path(config["output_directory"])
-    if output.is_absolute() or ".." in output.parts or not output.parts:
-        raise ValueError("output_directory must be a relative folder beside the input JSON")
-    config["output_directory"] = output.as_posix()
+    pivot_tau = str(float(config["model_roles"]["pivot"]["tau"]))
+    other_tau = str(float(config["model_roles"]["other"]["tau"]))
+    config["output_directory"] = (
+        f"experiment_{int(config['master_seed'])}_N={config['nodes_per_graph']}_"
+        f"[{pivot_tau},{other_tau}]"
+    )
     spline_cfg = _spline_kwargs(config)
     alpha = spline_cfg["spline_alpha"]
     if alpha is not None and (not math.isfinite(float(alpha)) or float(alpha) < 0):
@@ -202,7 +204,7 @@ def _record_stage(output: Path, manifest: dict, name: str, status: str) -> None:
 
 
 def run_experiment(input_path: str | Path = DEFAULT_INPUT) -> Path:
-    """Run the configured experiment, replacing outputs in its output folder."""
+    """Run the configured experiment in its seed/size/exponent-named folder."""
     input_path = Path(input_path).resolve()
     source = input_path.read_bytes()
     config = validate_input(json.loads(source))
