@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "run_id": "experiment_2026_N=5000_[3.5,2.5]",
+  "started_at": "2026-12-09T01:55:31.948110+00:00",
+  "status": "running",
+  "source_input_sha256": "06790ed4ee602aa6fa9ecc5439ac85183c4885126a34a31312299deef0fe356a",
+  "effective_configuration": {
+    "schema_version": 1,
+    "model_roles": {
+      "pivot": {
+        "model_id": "tau_3.5",
+        "tau": 3.5
+      },
+      "other": {
+        "model_id": "tau_2.5",
+        "tau": 2.5
+      }
+    },
+    "parameters": {
+      "pivot": {
+        "lambda": 1.39
+      },
+      "other": {
+        "lambda": null
+      },
+      "shared": {
+        "eta": 0.14,
+        "mu": 1.0
+      }
+    },
+    "initial_infected_fraction": 0.01,
+    "t_wave_multiplier": 3,
+    "smoothing_window": null,
+    "simulation_time": 100,
+    "time_step": 0.1,
+    "nodes_per_graph": 5000,
+    "graphs_per_model": 100,
+    "bootstrap_resamples": 10000,
+    "master_seed": 2026,
+    "extensive_generation": true,
+    "output_directory": "experiment_2026_N=5000_[3.5,2.5]",
+    "spline_smoothing": {
+      "spline_alpha": 1.0,
+      "n_splines": 40,
+      "spline_q": 0.63,
+      "spline_knot_placement": "exp",
+      "use_sqrt_transform": true
+    }
+  },
+  "code_revision": "7500a0d4ead30f2711708ee598e1fcff85ce1f78",
+  "git_branch": "Part_1",
+  "software_versions": {
+    "python": "3.10.20",
+    "matplotlib": "3.10.9",
+    "reportlab": "5.1.0"
+  },
+  "model": "continuous-time SIRS (Gillespie SSA) from epidemy_simulator.simulate_sirs",
+  "code_files_sha256": {
+    "experiment.py": "68d71085dae1603643c8da093e99f8e9e90e9b7060e14d177ae3e3a97e55ec5d",
+    "epidemy_simulator.py": "73f674f1c20428d7a89983d06cf9490e64a912eaf313e204f93106af3432e4d0",
+    "graph_generator.py": "5e85ffc1a00c6ce049952f8d20f49c40f6fb9364e24034563899d10660ec7c44",
+    "fair_control_adapter.py": "20576e5e9fd99f9115711a64674131aef529a23e4a64ecdb2fc0e25ea012daa7",
+    "wave_finder.py": "c7eef86002991fdd9a5a53f25b8833a552565d19d5c411a99759cd4c35ea4e6e",
+    "tester.py": "612261409879b33b13429429dfcf97a406bb8451d496bc45d90cae8f3bf1a0e3"
+  },
+  "seed_rules": {
+    "graph_and_simulation": "SHA-256 of master seed and stage/role/graph/candidate labels",
+    "bootstrap_all_and_nonzero_R": "master_seed"
+  },
+  "effective_seeds": {
+    "graph_generation": {
+      "pivot": 8046693334187764659,
+      "other": 8226220941209964435
+    },
+    "bootstrap_all_runs": 2026,
+    "bootstrap_nonzero_R": 2026
+  },
+  "sample_interval": 0.1,
+  "stages": {}
+}

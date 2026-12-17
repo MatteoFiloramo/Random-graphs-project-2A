@@ -1,0 +1,118 @@
+{
+  "graph_count": 10,
+  "graph_size_requested": 1000,
+  "seed": 2026,
+  "initial_infected_fraction": 0.05,
+  "max_time": 500,
+  "eta_grid_point_count": 11,
+  "eta_formula": "lambda * E[D^3] / (N * (E[D^2] - E[D]/lambda))",
+  "eta_formula_lambda": "shared simulation lambda rate = 2 * max(exponent-specific lambda)",
+  "eta_c_comparison": {
+    "eta_c_2_5": 0.29277246151874925,
+    "eta_c_3_5": 0.010790708965646338,
+    "tau_3_5_is_greatest": false,
+    "greatest_exponent": 2.5,
+    "basis": "Each exponent has one generated degree sequence shared by its graph samples."
+  },
+  "common_simulation_parameters": {
+    "lambda_rate": 1.4123624047417442,
+    "lambda_reference_exponent": 3.5,
+    "lambda_reference_value_before_factor_two": 0.7061812023708721,
+    "eta_grid_range": [
+      0.001,
+      0.3
+    ],
+    "eta_grid_type": "logarithmic with inclusive endpoints",
+    "eta_values": [
+      0.001,
+      0.0017689360204744258,
+      0.0031291346445318983,
+      0.005535238985626912,
+      0.00979148362360977,
+      0.017320508075688777,
+      0.03063887062800405,
+      0.054198201880532246,
+      0.09587315155141829,
+      0.1695934711757074,
+      0.3
+    ],
+    "simulator_infection_probability": 0.756432801356036
+  },
+  "simulator_model_note": "Existing simulator is synchronous discrete-time and expects probabilities; theoretical lambda and eta rates are converted to one-step probabilities as 1-exp(-rate). This does not make the simulator a continuous-time SIRS process.",
+  "image_format": "PNG",
+  "eta_id_interpretation": "The same raw eta value and lambda rate are used for both exponents. The shared eta grid has 11 logarithmically spaced values from 0.001 to 0.3, inclusive.",
+  "batches": {
+    "2.5": {
+      "parameters": {
+        "graph_size": 1000,
+        "degree_sum": 4552,
+        "degree_squared_sum": 115464,
+        "degree_cubed_sum": 23266750,
+        "mean_degree": 4.552,
+        "second_degree_moment": 115.464,
+        "third_degree_moment": 23266.75,
+        "lambda": 0.08208309290248125,
+        "eta_c": 0.29277246151874925,
+        "eta_c_lambda_rate": 1.4123624047417442
+      },
+      "eta_values": [
+        0.001,
+        0.0017689360204744258,
+        0.0031291346445318983,
+        0.005535238985626912,
+        0.00979148362360977,
+        0.017320508075688777,
+        0.03063887062800405,
+        0.054198201880532246,
+        0.09587315155141829,
+        0.1695934711757074,
+        0.3
+      ],
+      "graph_directory": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/parameter_search_results/graphs/tau_2_5",
+      "edge_count": 2276
+    },
+    "3.5": {
+      "parameters": {
+        "graph_size": 1000,
+        "degree_sum": 3336,
+        "degree_squared_sum": 12784,
+        "degree_cubed_sum": 79626,
+        "mean_degree": 3.336,
+        "second_degree_moment": 12.784,
+        "third_degree_moment": 79.626,
+        "lambda": 0.7061812023708721,
+        "eta_c": 0.010790708965646338,
+        "eta_c_lambda_rate": 1.4123624047417442
+      },
+      "eta_values": [
+        0.001,
+        0.0017689360204744258,
+        0.0031291346445318983,
+        0.005535238985626912,
+        0.00979148362360977,
+        0.017320508075688777,
+        0.03063887062800405,
+        0.054198201880532246,
+        0.09587315155141829,
+        0.1695934711757074,
+        0.3
+      ],
+      "graph_directory": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/parameter_search_results/graphs/tau_3_5",
+      "edge_count": 1668
+    }
+  },
+  "plots_per_eta_id": 10,
+  "eta_ids": [
+    "eta_00",
+    "eta_01",
+    "eta_02",
+    "eta_03",
+    "eta_04",
+    "eta_05",
+    "eta_06",
+    "eta_07",
+    "eta_08",
+    "eta_09",
+    "eta_10"
+  ]
+}

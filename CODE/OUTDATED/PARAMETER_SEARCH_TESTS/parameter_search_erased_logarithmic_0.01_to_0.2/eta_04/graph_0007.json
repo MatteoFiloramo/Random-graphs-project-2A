@@ -1,0 +1,76 @@
+{
+  "tau_2_5": {
+    "times": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "infection_percentages": [
+      5.0,
+      11.6,
+      39.8,
+      32.8,
+      7.7,
+      1.0,
+      0.3,
+      0.1,
+      0.0
+    ],
+    "parameters": {
+      "infection_rate_lambda": 0.756432801356036,
+      "healing_rate": 1,
+      "immunity_loss_rate_mu": 0.03260127849578808,
+      "max_time": 500,
+      "seed": 2033
+    },
+    "graph_size": 1000,
+    "initial_infected_count": 50,
+    "initial_infected_fraction": 0.05
+  },
+  "tau_3_5": {
+    "times": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "infection_percentages": [
+      5.0,
+      10.9,
+      18.4,
+      23.6,
+      21.0,
+      11.2,
+      4.5,
+      2.1,
+      0.6,
+      0.3,
+      0.2,
+      0.0
+    ],
+    "parameters": {
+      "infection_rate_lambda": 0.756432801356036,
+      "healing_rate": 1,
+      "immunity_loss_rate_mu": 0.03260127849578808,
+      "max_time": 500,
+      "seed": 2033
+    },
+    "graph_size": 1000,
+    "initial_infected_count": 50,
+    "initial_infected_fraction": 0.05
+  }
+}

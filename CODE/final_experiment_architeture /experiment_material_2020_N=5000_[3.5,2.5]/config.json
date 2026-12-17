@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "model_roles": {
+    "pivot": {
+      "model_id": "tau_3.5",
+      "tau": 3.5
+    },
+    "other": {
+      "model_id": "tau_2.5",
+      "tau": 2.5
+    }
+  },
+  "parameters": {
+    "pivot": {
+      "lambda": 1.39
+    },
+    "other": {
+      "lambda": null
+    },
+    "shared": {
+      "eta": 0.14,
+      "mu": 1.0
+    }
+  },
+  "initial_infected_fraction": 0.01,
+  "t_wave_multiplier": 3,
+  "smoothing_window": null,
+  "simulation_time": 100,
+  "time_step": 0.1,
+  "nodes_per_graph": 5000,
+  "graphs_per_model": 100,
+  "bootstrap_resamples": 10000,
+  "master_seed": 2020,
+  "extensive_generation": true,
+  "output_directory": "experiment_material_2026",
+  "spline_smoothing": {
+    "alpha": 1.0,
+    "n_splines": 40,
+    "q": 0.63,
+    "knot_placement": "exp",
+    "use_sqrt_transform": true
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "times": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "infection_percentages": [
+    1.0,
+    2.62,
+    11.15,
+    24.95,
+    26.72,
+    16.42,
+    6.79,
+    2.27,
+    0.72,
+    0.24,
+    0.08,
+    0.04,
+    0.0
+  ],
+  "parameters": {
+    "infection_rate_lambda": 0.6,
+    "healing_rate": 1,
+    "immunity_loss_rate_mu": 0.01,
+    "max_time": 10000,
+    "seed": 20261021
+  },
+  "graph_size": 10000,
+  "initial_infected_count": 100,
+  "initial_infected_fraction": 0.01
+}

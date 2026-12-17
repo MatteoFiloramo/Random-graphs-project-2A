@@ -1,0 +1,97 @@
+{
+  "tau": 3.5,
+  "graph_count": 10,
+  "graph_size": 5000,
+  "seed": 2026,
+  "initial_infected_fraction": 0.01,
+  "time_step": 0.1,
+  "max_time": 100,
+  "simulation_engine": "continuous_time_gillespie",
+  "recovery_rate_mu": 1.0,
+  "degree_sequence_shared_by_batch": true,
+  "degree_parameters": {
+    "graph_size": 5000,
+    "degree_sum": 16600,
+    "degree_squared_sum": 60662,
+    "degree_cubed_sum": 293122,
+    "mean_degree": 3.32,
+    "second_degree_moment": 12.1324,
+    "third_degree_moment": 58.6244,
+    "lambda_reference": 0.7534837274749216
+  },
+  "lambda_rate": 1.39,
+  "lambda_source": "cli_supplied",
+  "lambda_reference_value_before_factor_two": 0.7534837274749216,
+  "lambda_rule": "supplied via CLI (--lambda-rate)",
+  "eta_base": 0.07,
+  "eta_source": "cli_supplied",
+  "eta_formula": "supplied via CLI (--eta-base)",
+  "eta_grid_rule": "eta_base, 2*eta_base, ..., 10*eta_base (ten points, one eta_base increment)",
+  "eta_values": [
+    0.07,
+    0.14,
+    0.21000000000000002,
+    0.28,
+    0.35000000000000003,
+    0.42000000000000004,
+    0.49000000000000005,
+    0.56,
+    0.6300000000000001,
+    0.7000000000000001
+  ],
+  "plot_format": "PNG rendered directly with matplotlib; no SVG intermediate",
+  "matplotlib_version": "3.10.9",
+  "plots": [
+    {
+      "eta_id": "eta_01_0.07",
+      "eta_rate": 0.07,
+      "plot": "tau_3_5_eta_01_0.07.png"
+    },
+    {
+      "eta_id": "eta_02_0.14",
+      "eta_rate": 0.14,
+      "plot": "tau_3_5_eta_02_0.14.png"
+    },
+    {
+      "eta_id": "eta_03_0.21",
+      "eta_rate": 0.21000000000000002,
+      "plot": "tau_3_5_eta_03_0.21.png"
+    },
+    {
+      "eta_id": "eta_04_0.28",
+      "eta_rate": 0.28,
+      "plot": "tau_3_5_eta_04_0.28.png"
+    },
+    {
+      "eta_id": "eta_05_0.35",
+      "eta_rate": 0.35000000000000003,
+      "plot": "tau_3_5_eta_05_0.35.png"
+    },
+    {
+      "eta_id": "eta_06_0.42",
+      "eta_rate": 0.42000000000000004,
+      "plot": "tau_3_5_eta_06_0.42.png"
+    },
+    {
+      "eta_id": "eta_07_0.49",
+      "eta_rate": 0.49000000000000005,
+      "plot": "tau_3_5_eta_07_0.49.png"
+    },
+    {
+      "eta_id": "eta_08_0.56",
+      "eta_rate": 0.56,
+      "plot": "tau_3_5_eta_08_0.56.png"
+    },
+    {
+      "eta_id": "eta_09_0.63",
+      "eta_rate": 0.6300000000000001,
+      "plot": "tau_3_5_eta_09_0.63.png"
+    },
+    {
+      "eta_id": "eta_10_0.7",
+      "eta_rate": 0.7000000000000001,
+      "plot": "tau_3_5_eta_10_0.7.png"
+    }
+  ],
+  "graph_batch_directory": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/final_experiment_architeture /parameter_search_single_model_results/tau_3_5/graphs"
+}

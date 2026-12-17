@@ -1,0 +1,282 @@
+\documentclass[10pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{fontspec}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Serif}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+\setstretch{1.15}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+\titleformat{\section}
+  {\large\bfseries\scshape}
+  {\thesection.}{0.6em}{}[\vspace{0.2em}\titlerule]
+\titlespacing*{\section}{0pt}{1.6em}{0.7em}
+
+\titleformat{\subsection}
+  {\normalsize\bfseries}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.4em}
+
+\title{\textbf{\Large Why Do Epidemic Waves Fade?}\\
+\vspace{0.3em}
+\normalsize\textit{Theory, Metrology, and Continuous-Time Simulations of SIRS Dynamics on Power-Law Random Networks}}
+\author{\normalsize WI4465 Advanced Topics in Probability --- Project 2A}
+\date{}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+\noindent Recurrent epidemic waves can arise purely from temporary immunity without seasonal forcing or behavioral changes. However, on complex contact networks, the degree heterogeneity of the underlying graph strongly governs whether population-level oscillations persist or rapidly damp out. In this report, we investigate continuous-time Susceptible--Infected--Recovered--Susceptible (SIRS) dynamics on power-law configuration-model graphs comparing finite asymptotic degree variance ($\tau = 3.5$, \emph{pivot}) against infinite asymptotic degree variance ($\tau = 2.5$, \emph{other}). Using Gillespie stochastic simulations, variance-stabilized penalized cubic B-splines, and fair-control first-peak matching, we derive the exact scaling of demographic noise ($\sigma_I \propto 1/\sqrt{N}$), prove the supercriticality and endemic equilibrium dependencies on $(\lambda, \mu, \eta)$, and demonstrate how finite-size effects at $N = 1000$ obscure wave separation while simulations at $N = 5000$ confirm a clear, statistically significant suppression of second waves on scale-free networks with $\tau = 2.5$.
+\end{abstract}
+
+\section{Project Setting}
+
+\subsection{Research Question and Motivation}
+Many infectious diseases exhibit recurrent waves of infection. While external drivers such as seasonality, public health interventions, or viral mutations often contribute, temporary immunity alone can generate oscillatory dynamics in a Susceptible--Infected--Recovered--Susceptible (SIRS) compartmental model. After recovering from infection, individuals remain temporarily immune before eventually returning to the susceptible pool, allowing a secondary outbreak once enough susceptible vertices have been replenished.
+
+Motivated by prior observations on power-law random graphs, the central research question of this work is: \emph{what controls whether SIRS dynamics produce visible later waves, and how much can the degree distribution and edge arrangement explain?} Specifically, homogeneous or finite-variance networks tend to synchronize vertices through infection and recovery cycles, producing distinct population-level waves. Conversely, highly heterogeneous networks with heavy-tailed degree distributions contain high-degree hubs that remain continually active and re-seed peripheral nodes out of phase, potentially damping macroscopic oscillations into a noisy endemic plateau.
+
+\subsection{Finite-Graph Limits and Focus on the Second Wave}
+On any finite graph $G = (V, E)$ with $|V| = N$, the all-susceptible configuration ($I = 0, R = 0$) is the unique absorbing state of the continuous-time Markov chain; hence, every trajectory eventually goes extinct with probability $1$ as $t \to \infty$. Rather than studying asymptotic survival thresholds, our analysis focuses on the \emph{transient route after a sizeable first outbreak and before final extinction}. Specifically, we quantify the presence and relative amplitude of the \emph{second epidemic wave} as the primary observable distinguishing oscillatory relaxation from overdamped endemic stabilization.
+
+\subsection{Scale-Free Graph Ensembles: Finite vs.\ Infinite Asymptotic Variance}
+To isolate the role of degree heterogeneity, we study undirected simple graphs whose degree sequences follow a shifted power-law distribution:
+\begin{equation}
+    d_i = 2 + \left\lfloor U_i^{-1/(\tau - 1)} \right\rfloor, \qquad U_i \sim \mathrm{Uniform}(0, 1),
+\end{equation}
+truncated at $d_i \le N - 1$ so that every vertex degree is feasible in a simple graph of size $N$. For large $k$, the degree distribution behaves as $p_k \propto k^{-\tau}$, whose $m$-th moment $\langle k^m \rangle = \sum_k k^m p_k$ is asymptotically finite if and only if $\tau > m + 1$. Consequently, $\tau = 3$ separates two fundamentally distinct regimes of asymptotic degree variance $\mathrm{Var}(D) = \langle k^2 \rangle - \langle k \rangle^2$:
+\begin{itemize}
+    \item \textbf{Pivot model ($\tau = 3.5$):} Since $\tau > 3$, both the mean degree $\langle k \rangle$ and the second moment $\langle k^2 \rangle$ converge to finite constants as $N \to \infty$. In our generated batches, the empirical mean degree is $\langle k \rangle = 3.3260$ at $N = 1000$ ($1663$ edges) and $\langle k \rangle = 3.3492$ at $N = 5000$ ($8373$ edges).
+    \item \textbf{Other model ($\tau = 2.5$):} Since $2 < \tau < 3$, the mean degree remains finite ($\langle k \rangle = 4.5580$ at $N = 1000$ with $2279$ edges; $\langle k \rangle = 4.4696$ at $N = 5000$ with $11174$ edges), whereas the asymptotic degree variance diverges ($\langle k^2 \rangle \sim N^{(3-\tau)/(\tau-1)} = N^{1/3}$), producing prominent hubs that dominate transmission.
+\end{itemize}
+
+\section{Graph Generation}
+
+\subsection{Uniform Sampling of Simple Graphs}
+When constructing random graphs with a prescribed degree sequence $\mathbf{d} = (d_1, \dots, d_N)$, naive configuration-model stub matching introduces self-loops and multi-edges. Simply deleting or collapsing invalid edges alters the realized degree sequence, introducing unintended structural bias—especially at the high-degree hubs of $\tau = 2.5$. To preserve the exact degree distribution while restricting the sample space to simple graphs, we first ensure graphicality via the Erd\H{o}s--Gallai inequalities. Oversized entries ($d_i > N - 1$) are discarded, and if necessary, the smallest degrees are decremented one unit at a time—never reducing any entry below $2$—until a graphical sequence is obtained. An initial simple graph $G_0$ realizing $\mathbf{d}$ is then constructed deterministically via the Havel--Hakimi algorithm.
+
+\subsection{Markov Chain Monte Carlo (MCMC) and Decorrelation Criterion}
+Because the Havel--Hakimi realization $G_0$ is highly structured (assortatively connecting high-degree vertices), we sample uniformly from the space of all simple graphs with degree sequence $\mathbf{d}$ using a degree-preserving double-edge-switch Markov chain. At each proposal step, two distinct edges $\{a, b\}$ and $\{c, d\}$ with four distinct endpoints are chosen uniformly at random and replaced by one of the two cross-pairings, either $(\{a, d\}, \{c, b\})$ or $(\{a, c\}, \{b, d\})$, with equal probability. Proposals that would create a self-loop or a duplicate edge are rejected and counted as self-transitions, guaranteeing that the stationary distribution of the ergodic chain is strictly uniform over all simple realizations of $\mathbf{d}$.
+
+Following the empirical mixing criterion established by Ray, Pinar, and Seshadhri (\emph{``A stopping criterion for Markov chains when generating independent random graphs,''} Sandia National Laboratories), each consecutive graph sample $G_m$ in a batch of $100$ graphs is generated by advancing the edge-switch chain by $5|E|$ attempted proposals from $G_{m-1}$ (for example, $5 \times 8373 = 41\,865$ proposals per graph for \emph{pivot} and $5 \times 11\,174 = 55\,870$ proposals per graph for \emph{other} at $N = 5000$). Across all generated batches at both $N = 1000$ and $N = 5000$, every sampled graph consisted of a single connected component ($0$ disconnected samples).
+
+\section{Continuous-Time SIRS Model}
+
+\subsection{Process Definition and Parameter Meaning}
+On a fixed undirected simple graph $G = (V, E)$, each vertex $v \in V$ occupies one of three states at time $t \ge 0$: Susceptible ($S$), Infected ($I$), or Recovered/Temporarily Immune ($R$). All transitions are governed by independent exponential clocks:
+\begin{enumerate}
+    \item \textbf{Infection ($S \to I$):} Each active $S$--$I$ edge transmits infection independently at rate $\lambda > 0$. Thus, a susceptible vertex with $m_I(v)$ infected neighbors becomes infected at rate $\lambda \, m_I(v)$.
+    \item \textbf{Recovery ($I \to R$):} Each infected vertex recovers and acquires temporary immunity independently at rate $\mu > 0$ (fixed to $\mu = 1.0$, which sets the fundamental unit of time).
+    \item \textbf{Immunity loss ($R \to S$):} Each recovered vertex loses immunity and returns to the susceptible state independently at rate $\eta > 0$. Smaller values of $\eta$ correspond to longer-lasting immunity and a larger phase delay between recovery and re-susceptibility.
+\end{enumerate}
+
+\subsection{Exact Simulation via the Gillespie Algorithm}
+We simulate exact continuous-time trajectories using the Gillespie stochastic simulation algorithm (SSA). Let $N_I(t)$ denote the number of infected vertices, $N_R(t)$ the number of recovered vertices, and $E_{SI}(t)$ the number of active edges connecting an infected vertex to a susceptible vertex. Because the minimum of independent exponential random variables is exponentially distributed with rate equal to the sum of individual rates, the total event rate at time $t$ is:
+\begin{equation}
+    a_0(t) = \lambda \, E_{SI}(t) + \mu \, N_I(t) + \eta \, N_R(t).
+\end{equation}
+Starting from an initial infected set at $t = 0$, the algorithm iterates until $t \ge T_{\max}$ or $N_I(t) = 0$:
+\begin{enumerate}
+    \item \textbf{Waiting time ($u_1$):} Draw $u_1 \sim \mathrm{Uniform}(0, 1)$ and advance the simulation clock to the next reaction time by $\Delta t = -\ln(u_1) / a_0(t)$, which transforms $u_1$ via the inverse cumulative distribution function of $\mathrm{Exponential}(a_0(t))$.
+    \item \textbf{Reaction selection ($u_2$):} Draw a second independent uniform variate $u_2 \sim \mathrm{Uniform}(0, 1)$ to partition the interval $[0, a_0(t))$ into three contiguous sub-intervals corresponding to the competing event channels:
+    \begin{itemize}
+        \item If $u_2 \, a_0(t) < \lambda E_{SI}(t)$, execute an \emph{infection} ($S \to I$) by selecting one active $S$--$I$ edge uniformly at random and infecting its susceptible endpoint.
+        \item Else if $u_2 \, a_0(t) < \lambda E_{SI}(t) + \mu N_I(t)$, execute a \emph{recovery} ($I \to R$) by selecting one currently infected vertex uniformly at random.
+        \item Otherwise ($\lambda E_{SI}(t) + \mu N_I(t) \le u_2 \, a_0(t) < a_0(t)$), execute an \emph{immunity loss} ($R \to S$) by selecting one currently recovered vertex uniformly at random.
+    \end{itemize}
+    \item \textbf{State update and recording:} Update the chosen vertex state and incrementally adjust $E_{SI}(t)$ across its neighbors, recording the infected fraction $y(t) = N_I(t)/N$ on a regular sampling grid of step $dt = 0.1$ time units over $t \in [0, 100]$.
+\end{enumerate}
+
+\subsection{Demographic Variance, Heteroscedasticity, and $1/\sqrt{N}$ Scaling}
+In a finite population of size $N$, let $X_v(t) \in \{0, 1\}$ be the Bernoulli indicator random variable equal to $1$ if vertex $v \in \{1, \dots, N\}$ is infected at time $t$ and $0$ otherwise, with marginal infection probability $\mathbb{P}(X_v(t) = 1) = i_v(t)$ and ensemble mean $i(t) = \frac{1}{N}\sum_{v=1}^N i_v(t)$. Under the mean-field approximation of weakly correlated vertex states, the total infected count $N_I(t) = \sum_{v=1}^N X_v(t)$ behaves as a sum of $N$ independent Bernoulli trials with average success probability $i(t)$, so $N_I(t) \sim \mathrm{Binomial}(N, i(t))$.
+
+Since each Bernoulli indicator has variance $\mathrm{Var}(X_v(t)) = i_v(t)(1 - i_v(t))$, the variance of the total infected count is:
+\begin{equation}
+    \mathrm{Var}(N_I(t)) = \sum_{v=1}^N \mathrm{Var}(X_v(t)) \approx N \, i(t)\bigl(1 - i(t)\bigr).
+\end{equation}
+Dividing $N_I(t)$ by the deterministic population size $N$ to obtain the macroscopic infected fraction $Y(t) = N_I(t)/N$, and applying the quadratic scaling identity $\mathrm{Var}(c X) = c^2 \mathrm{Var}(X)$, we derive:
+\begin{equation}
+    \mathrm{Var}(Y(t)) = \mathrm{Var}\!\left(\frac{N_I(t)}{N}\right) = \frac{1}{N^2} \mathrm{Var}(N_I(t)) \approx \frac{N \, i(t)\bigl(1 - i(t)\bigr)}{N^2} = \frac{i(t)\bigl(1 - i(t)\bigr)}{N}.
+\end{equation}
+Taking the square root yields the standard deviation of the infected fraction around its mean trajectory:
+\begin{equation}
+    \sigma_I(t) = \sqrt{\mathrm{Var}(Y(t))} \approx \sqrt{\frac{i(t)\bigl(1 - i(t)\bigr)}{N}} \propto \sqrt{\frac{i(t)}{N}} \propto \frac{1}{\sqrt{N}},
+\end{equation}
+where the approximation $\sqrt{i(t)(1 - i(t))} \approx \sqrt{i(t)}$ holds in the low-to-moderate prevalence regime ($i(t) \ll 1$). This explicit derivation reveals two critical statistical properties:
+\begin{enumerate}
+    \item \textbf{Finite-size noise amplitude ($\propto 1/\sqrt{N}$):} Around an endemic equilibrium $i^* \approx 0.04$--$0.05$, at $N = 1000$ the standard deviation of fluctuations is $\sigma_I \approx \sqrt{0.04 \times 0.96 / 1000} \approx 0.0062$, meaning typical $\pm 2\sigma_I$ stochastic excursions reach $\approx 0.025$ ($2.5\%$ of the population)—comparable in magnitude to a genuine second wave. Increasing the graph size to $N = 5000$ reduces $\sigma_I$ by a factor of $\sqrt{5} \approx 2.24$ (down to $\approx 0.0028$), cleanly separating coherent waves from background fluctuations.
+    \item \textbf{Heteroscedasticity:} The noise variance $\mathrm{Var}(Y(t)) \approx i(t)/N$ is not constant over time: it is large near the first epidemic peak ($i \approx 0.22$) and much smaller near deep inter-wave troughs ($i \approx 0.01$), necessitating a variance-stabilizing transformation prior to spline smoothing.
+\end{enumerate}
+
+\subsection{Parameter Selection and Mean-Field Supercriticality}
+The simulation parameters were selected to balance epidemiological realism, wave readability, and fair comparison across network topologies:
+\begin{itemize}
+    \item \textbf{Initial infected fraction ($y_0 = 0.01$):} Starting with $1\%$ of vertices infected ($10$ nodes at $N = 1000$; $50$ nodes at $N = 5000$) models a realistic localized outbreak with room for clean exponential growth before saturation, while keeping immediate stochastic extinction rare.
+    \item \textbf{Recovery rate ($\mu = 1.0$) and immunity loss rate ($\eta = 0.14$):} Setting $\mu = 1.0$ fixes the time unit. In the degree-based mean-field equations $\dot{i}_k = -\mu i_k + \lambda k s_k \Theta(t)$ and $\dot{r}_k = \mu i_k - \eta r_k$, setting $\dot{r}_k = 0$ at the positive endemic equilibrium yields $r_k^* = (\mu / \eta) i_k^*$. Combined with $s_k^* + i_k^* + r_k^* = 1$, this gives:
+    \begin{equation}
+        i_k^* = \frac{1 - s_k^*}{1 + \mu / \eta} = \frac{\eta}{\eta + \mu}(1 - s_k^*).
+    \end{equation}
+    Thus, $\eta$ directly controls the asymptotic endemic level $i^* = \sum_k p_k i_k^*$. If $\eta$ is too small, nearly all affected vertices remain parked in $R$, pushing $i^*$ close to $0$ so that finite-size fluctuations hit the absorbing state $I = 0$ after the first wave. Conversely, if $\eta$ is too large, immunity wanes too rapidly to create the $I \to R \to S$ phase delay required for oscillations. The value $\eta = 0.14$ provides a sharp post-peak decline and clear damped oscillations while stabilizing around a moderate endemic plateau ($i^* \approx 0.054$ at $N = 5000$).
+    \item \textbf{Infection rates ($\lambda_{\mathrm{pivot}} = 1.39$ and calibrated $\lambda_{\mathrm{other}}$):} We fix $\lambda_{\mathrm{pivot}} = 1.39$ so that $\tau = 3.5$ produces a sizeable first outbreak peaking at $\approx 21\%$--$23\%$ of the population without saturating the entire network. Because changing $\tau$ alters both $\langle k \rangle$ and $\langle k^2 \rangle$, keeping $\lambda$ identical would yield a far larger first peak on $\tau = 2.5$. Applying a fair-control calibration that matches the ensemble-averaged first-peak height of \emph{other} to that of \emph{pivot} selects $\lambda_{\mathrm{other}} = 0.61$ at $N = 1000$ (matching peak height $0.2116$ vs.\ $0.2082$) and $\lambda_{\mathrm{other}} = 0.69$ at $N = 5000$ (matching peak height $0.2249$ vs.\ $0.2268$).
+\end{itemize}
+
+To verify that both models operate well inside the supercritical regime, we linearize the degree-based mean-field system around the disease-free equilibrium $(s_k, i_k, r_k) = (1, 0, 0)$ for small perturbations $i_k, r_k \ll 1$ ($s_k \approx 1$). Neglecting second-order terms gives $\dot{i}_k \approx -\mu i_k + \lambda k \Theta(t)$, where $\Theta(t) = \sum_l l p_l i_l(t) / \langle k \rangle$. Multiplying by $k p_k / \langle k \rangle$ and summing over $k$ yields a closed linear ODE for $\Theta(t)$:
+\begin{equation}
+    \frac{d\Theta}{dt} = \left(-\mu + \lambda \frac{\langle k^2 \rangle}{\langle k \rangle}\right)\Theta(t).
+\end{equation}
+Accounting for the excess degree $k - 1$ on an undirected simple graph (since an infected vertex cannot re-infect the neighbor from which it just received the disease), instability of the disease-free state occurs when:
+\begin{equation}
+    \frac{\lambda}{\mu} > \lambda_c^{\mathrm{net}} = \frac{\langle k \rangle}{\langle k^2 \rangle - \langle k \rangle}.
+\end{equation}
+Notice that $\eta$ does not enter the supercriticality threshold at all. As summarized in Table~\ref{tab:supercriticality}, both models exceed their critical thresholds by a wide margin, while $\tau = 2.5$ remains substantially further above $\lambda_c^{\mathrm{net}}$ than $\tau = 3.5$ even after fair-control calibration, reflecting the hub-driven persistence of infection.
+
+\begin{table}[h]
+\centering
+\caption{Degree moments and supercriticality margins ($\mu = 1.0$) across models and graph sizes.}
+\label{tab:supercriticality}
+\begin{tabular}{llccccc}
+\toprule
+$N$ & Model & $\langle k \rangle$ & $\langle k^2 \rangle$ (est.) & $\lambda_c^{\mathrm{net}}$ (est.) & Selected $\lambda$ & Margin $\lambda / \lambda_c^{\mathrm{net}}$ \\
+\midrule
+$1000$ & \emph{pivot} ($\tau = 3.5$) & $3.3260$ & $\approx 12.78$ & $\approx 0.35$ & $1.39$ & $\approx 3.9\times$ \\
+$1000$ & \emph{other} ($\tau = 2.5$) & $4.5580$ & $\approx 115.5$ & $\approx 0.041$ & $0.61$ & $\approx 14.9\times$ \\
+$5000$ & \emph{pivot} ($\tau = 3.5$) & $3.3492$ & $\approx 12.13$ & $\approx 0.38$ & $1.39$ & $\approx 3.7\times$ \\
+$5000$ & \emph{other} ($\tau = 2.5$) & $4.4696$ & $\approx 59.6$ & $\approx 0.079$ & $0.69$ & $\approx 8.7\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Trajectory Smoothing}
+
+\subsection{Penalized Cubic B-Splines}
+Raw Gillespie trajectories sampled on discrete time grids contain high-frequency jump noise that creates numerous spurious local extrema if differentiated directly. Rather than applying a uniform moving average—which blurs sharp epidemic peaks and shifts peak times—we smooth each trajectory using penalized cubic B-splines ($d = 3$, $n_{\mathrm{splines}} = 40$ basis functions). Given transformed observations $z_i$ at times $t_i$, we find the spline coefficients $\mathbf{c}$ minimizing the penalized least-squares objective:
+\begin{equation}
+    \min_{\mathbf{c}} \; \|\mathbf{B}\mathbf{c} - \mathbf{z}\|_2^2 + \alpha \int_{t_{\min}}^{t_{\max}} \left(f''(t)\right)^2 dt = \min_{\mathbf{c}} \; \|\mathbf{B}\mathbf{c} - \mathbf{z}\|_2^2 + \alpha \, \mathbf{c}^\top \boldsymbol{\Omega} \mathbf{c},
+\end{equation}
+where $\mathbf{B}_{ij} = B_j(t_i)$ is the B-spline design matrix, $\boldsymbol{\Omega}_{jk} = \int B_j''(t) B_k''(t)\,dt$ is the integrated squared second-derivative roughness penalty matrix, and $\alpha = 1.0$ controls the trade-off between fidelity and curvature smoothness.
+
+\subsection{Exponential Knot Placement and the Parameter $q$}
+Uniformly spaced spline knots either underfit the rapid initial rise and sharp first peak ($t \in [0, 8]$) or overfit the slow endemic tail ($t \in [30, 100]$). To allocate higher resolution to the steep initial transient without introducing spurious degrees of freedom at late times, we space the $M$ internal knot intervals geometrically with common ratio $r > 1$. Starting from the initial interval length $\Delta_0$, the $m$-th knot spacing grows exponentially as:
+\begin{equation}
+    \Delta_m = \Delta_0 \, r^m, \qquad m = 0, 1, \dots, M - 1,
+\end{equation}
+so that the cumulative knot positions $\xi_k = t_{\min} + \sum_{m=0}^{k-1} \Delta_m$ are tightly clustered near $t_{\min} = 0$ and widen smoothly toward $t_{\max} = 100$. Rather than tuning the geometric ratio $r$ directly, we parameterize the grid through the intuitive concentration parameter $q \in (0, 1)$ (set to $q = 0.62$), defined as the fraction of internal knots placed inside the early-outbreak window $[t_{\min}, t_{\mathrm{split}}]$ where the first epidemic peak and post-peak trough occur. Solving the geometric series constraint uniquely determines $r(q)$ and $\Delta_0(q)$, giving direct, interpretable control over early-time curvature fidelity while suppressing late-time noise.
+
+\subsection{Variance-Stabilizing $\sqrt{y}$ Transformation and Boundary Clamping}
+Let $Y(t) = N_I(t)/N \in [0, 1]$ denote the stochastic empirical infected fraction at time $t$, with ensemble mean $\mathbb{E}[Y(t)] = i(t)$ and demographic variance $\mathrm{Var}(Y(t)) \approx i(t)\bigl(1 - i(t)\bigr)/N$. Because this variance scales proportionally to $i(t)$, it varies by more than an order of magnitude between the first epidemic peak ($i \approx 0.22 \implies \mathrm{Var}(Y) \approx 0.17/N$) and inter-wave troughs ($i \approx 0.01 \implies \mathrm{Var}(Y) \approx 0.01/N$). In unweighted least-squares spline fitting, every time point receives equal weight, which causes the smoother to over-smooth low-prevalence troughs (erasing $M_1$) while under-smoothing noisy peaks.
+
+To stabilize the variance across different prevalence levels, we apply the square-root transformation $Z(t) = g\bigl(Y(t)\bigr) = \sqrt{Y(t)}$. To find the approximate variance of $Z(t)$ around the mean trajectory $i(t)$, we expand $g\bigl(Y(t)\bigr)$ in a first-order Taylor series about $Y(t) = i(t)$:
+\begin{equation}
+    g\bigl(Y(t)\bigr) \approx g\bigl(i(t)\bigr) + g'\bigl(i(t)\bigr)\bigl(Y(t) - i(t)\bigr).
+\end{equation}
+Taking the variance on both sides—and noting that $g(i(t))$ is deterministic while $\mathrm{Var}\bigl(Y(t) - i(t)\bigr) = \mathrm{Var}(Y(t))$—yields the first-order delta-method approximation:
+\begin{equation}
+    \mathrm{Var}\!\left(\sqrt{Y(t)}\right) \approx \left[g'\bigl(i(t)\bigr)\right]^2 \mathrm{Var}\bigl(Y(t)\bigr).
+\end{equation}
+Substituting the derivative $g'(y) = \frac{d}{dy}\bigl(y^{1/2}\bigr) = \frac{1}{2\sqrt{y}}$ evaluated at $y = i(t)$ together with $\mathrm{Var}(Y(t)) \approx i(t)\bigl(1 - i(t)\bigr)/N$, the factor $i(t)$ in the numerator cancels identically against $\bigl(\sqrt{i(t)}\bigr)^2$ in the denominator:
+\begin{equation}
+    \mathrm{Var}\!\left(\sqrt{Y(t)}\right) \approx \left(\frac{1}{2\sqrt{i(t)}}\right)^2 \frac{i(t)\bigl(1 - i(t)\bigr)}{N} = \frac{1}{4\,i(t)} \cdot \frac{i(t)\bigl(1 - i(t)\bigr)}{N} = \frac{1 - i(t)}{4N}.
+\end{equation}
+Because $Y(t)$ is a binomial proportion rather than an unbounded Poisson count, the square-root transformation does not eliminate heteroscedasticity completely (which would require the exact binomial variance-stabilizing transformation $\arcsin\sqrt{Y(t)}$), since the residual factor $1 - i(t)$ remains. However, it drastically reduces heteroscedasticity across the low-to-moderate prevalence regime of our simulations ($i(t) \le 0.25$): before transformation, the variance $\mathrm{Var}(Y(t)) \propto i(t)(1-i(t))$ changes by a factor of $(0.22 \times 0.78)/(0.01 \times 0.99) \approx 17.3\times$ between a typical first peak ($i \approx 0.22$) and an inter-wave trough ($i \approx 0.01$); after taking the square root, the dominant $i(t)$ dependence vanishes and the variance ratio between trough and peak drops to $0.99 / 0.78 \approx 1.27\times$ (nearly constant around $1/(4N)$), while preserving direct non-negativity upon back-transformation $\hat{y}(t) = \max(\hat{z}(t), 0)^2$.
+
+\textbf{Boundary clamping at $t = 0$:} In unconstrained penalized spline fitting, the curvature penalty $\alpha \int (f''(t))^2 dt$ pulls the left boundary $\hat{z}(t_0)$ toward the tangent of subsequent points; when initial slope is steep or negative, $\hat{z}(0)$ can collapse to zero, distorting the first-wave height $y(P_1) - y_0$. Because the B-spline basis is clamped at $t_0 = t_{\min}$ ($B_0(t_0) = 1$ and $B_{j>0}(t_0) = 0$), we enforce $\hat{y}(t_0) = y_0$ exactly by fixing $c_0 = \sqrt{y_0}$ and solving the reduced linear system $\boldsymbol{\Lambda}_{1:,1:} \mathbf{c}_{1:} = \mathbf{r}_{1:} - \boldsymbol{\Lambda}_{1:,0} c_0$, where $\boldsymbol{\Lambda} = \mathbf{B}^\top \mathbf{B} + \alpha \boldsymbol{\Omega}$ and $\mathbf{r} = \mathbf{B}^\top \mathbf{z}$.
+
+\section{Wave Measure}
+
+\subsection{Definition and Normalization}
+To compare secondary oscillations across trajectories and topologies on a dimensionless scale, we identify on each smoothed curve $\hat{y}(t)$ the initial state $M_0 = (0, y_0)$, the first interior local peak $P_1 = (t_{P_1}, \hat{y}(P_1))$, the post-$P_1$ trough $M_1 = (t_{M_1}, \hat{y}(M_1))$, and the subsequent second peak $P_2 = (t_{P_2}, \hat{y}(P_2))$. The second-wave ratio $R$ is defined as:
+\begin{equation}
+    R = \frac{\hat{y}(P_2) - \hat{y}(M_1)}{\hat{y}(P_1) - y_0},
+\end{equation}
+with $R = 0$ whenever no significant second wave is detected (or when the epidemic goes extinct before producing one). Normalizing the second-wave rise $\hat{y}(P_2) - \hat{y}(M_1)$ by the net first-outbreak amplitude $\hat{y}(P_1) - y_0$ measures relative wave persistence independent of minor run-to-run variations in first-peak height, and avoids relying on an asymptotic equilibrium estimate $i^*$ that cannot be expressed in closed form on heterogeneous networks.
+
+\subsection{Search Horizon ($2.2 \, T_{\mathrm{wave}}$) and Acceptance Threshold}
+The natural recovery-plus-waning cycle timescale of the SIRS process is:
+\begin{equation}
+    T_{\mathrm{wave}} = \frac{1}{\mu} + \frac{1}{\eta}.
+\end{equation}
+For $\mu = 1.0$ and $\eta = 0.14$, we obtain $T_{\mathrm{wave}} = 1 + 1/0.14 = 8.1429$ time units. We search for candidate troughs $m_i$ after $P_1$ within the horizon $t(m_i) \le 2.2 \, T_{\mathrm{wave}} \approx 17.91$ time units, pairing each candidate trough with its highest subsequent local peak $M_i$ prior to any extinction time and selecting the pair maximizing the upward rise $\Delta y = \hat{y}(M_i) - \hat{y}(m_i)$. Restricting the trough search to $2.2 \, T_{\mathrm{wave}}$ cleanly captures the genuine inter-wave minimum (which occurs around $t \approx 10$--$16$ for \emph{pivot}) while preventing late stationary fluctuations or third-wave oscillations ($t > 20$) from being misclassified as the second wave.
+
+To reject residual spline ripples, a candidate second wave is accepted as \texttt{significant\_second\_wave} only if its upward rise exceeds $2\%$ of the first-wave height:
+\begin{equation}
+    \hat{y}(P_2) - \hat{y}(M_1) > 0.02 \, \left(\hat{y}(P_1) - y_0\right).
+\end{equation}
+Additionally, trajectories with $p_1 = 0$ (monotone decay from $t = 0$) or $\hat{y}(P_1) - y_0 \le 10^{-4}$ are immediately classified as having no first peak ($R = 0$), preventing division by near-zero floating-point residuals.
+
+\section{Experiment Setting}
+
+\subsection{Early Extinction and Fisher's Exact Test (Part A)}
+A trajectory is classified as an \emph{early extinction} if the exact simulated infection count reaches $N_I(t) = 0$ strictly before $T_{\mathrm{wave\_cutoff}} = 2.2(1/\mu + 1/\eta)$ (or $3.0(1/\mu + 1/\eta)$ in the baseline $N = 1000$ run). Importantly, early extinction is kept strictly distinct from $R = 0$: an overdamped trajectory that remains endemically active ($N_I(t) > 0$) without producing a second peak has $R = 0$ but is \emph{not} extinct.
+
+To test whether early-extinction rates differ between \emph{pivot} ($\tau = 3.5$) and \emph{other} ($\tau = 2.5$), we apply \textbf{Fisher's exact test} on the $2 \times 2$ contingency table of early-extinction counts. Fisher's exact test computes the exact hypergeometric probability of observing a table as extreme as, or more extreme than, the realized counts under the null hypothesis of equal extinction probability across both models, without relying on large-sample $\chi^2$ approximations even when cell counts are zero or small.
+
+\subsection{Bootstrap Hypothesis Testing on $R$ (Part B)}
+Because the distribution of $R$ across stochastic runs is right-skewed and bounded below at $0$ (with a point mass at $R = 0$ when trajectories go extinct or lack a second wave), we compare the mean second-wave ratio $\Delta \bar{R} = \bar{R}_{\mathrm{pivot}} - \bar{R}_{\mathrm{other}}$ using a non-parametric \textbf{percentile bootstrap} with $B = 10\,000$ resamples (seed $2026$). In each bootstrap iteration, we resample the analyzed trajectories of each model independently with replacement, compute the difference in sample means, and construct the two-sided $95\%$ confidence interval from the $2.5\text{th}$ and $97.5\text{th}$ empirical percentiles. We reject the null hypothesis of equal mean $R$ at $\alpha = 0.05$ if the $95\%$ confidence interval excludes $0$. Two complementary sub-analyses are performed:
+\begin{itemize}
+    \item \textbf{Part B1 (All analyzed simulations):} Includes all non-outlier trajectories, assigning $R = 0$ when no significant second wave occurs. This captures the combined effect of wave suppression and early extinction.
+    \item \textbf{Part B2 (Conditional on $R > 0$):} Restricts the comparison to trajectories that exhibit a significant second wave, isolating the conditional amplitude of secondary oscillations among surviving outbreaks.
+\end{itemize}
+
+\section{Results}
+
+We conducted two full experiments of $100$ graphs per model with $\mu = 1.0$, $\eta = 0.14$, and $y_0 = 0.01$: a small-network experiment at $N = 1000$ ($T_{\mathrm{wave}}$ multiplier $3.0$, cutoff $24.43$) and a large-network experiment at $N = 5000$ ($T_{\mathrm{wave}}$ multiplier $2.2$, cutoff $17.91$). The summary statistics are reported in Table~\ref{tab:results}.
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Comparison of early extinctions (Part A) and second-wave ratios $R$ (Part B) for $N = 1000$ and $N = 5000$.}
+\label{tab:results}
+\begin{tabularx}{\textwidth}{l X c c c c l}
+\toprule
+$N$ & Metric / Subset & \emph{pivot} ($\tau=3.5$) & \emph{other} ($\tau=2.5$) & Diff.\ / OR & $95\%$ CI / $p$-val & Decision \\
+\midrule
+$1000$ & Early extinction rate & $31/100$ ($0.310$) & $15/99$ ($0.152$) & $\mathrm{OR} = 2.516$ & $p = 0.0112$ & Reject $H_0$ \\
+$1000$ & Mean $R$ (B1, all) & $0.2478$ ($n=100$) & $0.2956$ ($n=99$) & $-0.0477$ & $[-0.0987, +0.0013]$ & Do not reject \\
+$1000$ & Mean $R$ (B2, $R>0$) & $0.3540$ ($n=70$) & $0.3181$ ($n=92$) & $+0.0360$ & $[-0.0092, +0.0797]$ & Do not reject \\
+\midrule
+$5000$ & Early extinction rate & $0/100$ ($0.000$) & $0/100$ ($0.000$) & $\mathrm{OR} = 0$ & $p = 1.0000$ & Do not reject \\
+$5000$ & Mean $R$ (B1, all) & $0.3064$ ($n=100$) & $0.1355$ ($n=100$) & $+0.1709$ & $[+0.1481, +0.1943]$ & Reject $H_0$ \\
+$5000$ & Mean $R$ (B2, $R>0$) & $0.3064$ ($n=100$) & $0.1355$ ($n=100$) & $+0.1709$ & $[+0.1481, +0.1943]$ & Reject $H_0$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Finite-Size Noise Distortion at $N = 1000$}
+At $N = 1000$, the ensemble-averaged trajectory already displays the qualitative theoretical behavior: \emph{pivot} drops into a deep trough ($\approx 0.017$ around $t = 13$) followed by a clear coherent second peak ($\approx 0.051$ at $t \approx 22$), whereas \emph{other} settles quickly onto a flat endemic plateau ($\approx 0.037$) with no macroscopic second peak. However, the single-trajectory metrics in Table~\ref{tab:results} are heavily masked by finite-size demographic noise ($\sigma_I \propto 1/\sqrt{N}$) in two opposing ways:
+\begin{enumerate}
+    \item \textbf{Early extinctions in \emph{pivot}:} Because \emph{pivot} lacks high-degree hubs to sustain low-level transmission during the post-outbreak trough ($M_1 \approx 0.004$--$0.015$, corresponding to only $4$--$15$ infected vertices out of $1000$), demographic fluctuations frequently hit the absorbing boundary $N_I = 0$. Consequently, $31\%$ of \emph{pivot} runs extinguish early compared to $15.2\%$ of \emph{other} runs (Fisher exact $p = 0.0112$, $\mathrm{OR} = 2.52$), assigning $R = 0$ to $30$ \emph{pivot} runs and pulling its unconditional mean $R$ in Part B1 down to $0.2478$.
+    \item \textbf{Spurious noise peaks in \emph{other}:} Around the endemic level $i^* \approx 0.04$, demographic noise at $N = 1000$ has standard deviation $\sigma_I \approx \sqrt{0.04 \times 0.96 / 1000} \approx 0.0062$. Typical $\pm 2\sigma_I$ stochastic excursions have amplitude $\approx 0.025$ ($2.5\%$), which is more than six times larger than the $2\%$ acceptance threshold $0.02 \times (0.21 - 0.01) = 0.004$. As a result, $92 / 99$ runs of \emph{other} register a spurious \texttt{significant\_second\_wave} driven by asynchronous hub fluctuations (often at $t \approx 8$--$10$), inflating its conditional mean $R$ to $0.3181$ and rendering the difference between models statistically indistinguishable ($95\%$ CI $[-0.0987, +0.0013]$ in B1; $[-0.0092, +0.0797]$ in B2).
+\end{enumerate}
+
+\subsection{Clear Wave Separation at $N = 5000$}
+Increasing the network size fivefold to $N = 5000$ reduces the amplitude of raw demographic fluctuations by $\sqrt{5} \approx 2.24$ ($\sigma_I \approx 0.0028$ at $i^* \approx 0.054$, with $\pm 2\sigma_I \approx 1.1\%$). Crucially, however, an unsmoothed fluctuation scale of $\approx 1.1\%$ remains larger than the $2\%$ acceptance threshold ($0.02 \times (0.227 - 0.01) \approx 0.43\%$), which explains why all $100$ trajectories of \emph{other} still register $R > 0$. The decisive separation between the two ensembles at $N = 5000$ arises from the interplay between reduced finite-size extinctions and the full emergence of the scale-free hub topology:
+\begin{itemize}
+    \item \textbf{Elimination of early extinctions in \emph{pivot}:} During the inter-wave trough of \emph{pivot} ($\hat{y}(M_1) \approx 0.019$, or $\approx 95$ infected vertices), the population stays safely away from the absorbing state $N_I = 0$. Zero early extinctions occur in either model ($0/100$ vs.\ $0/100$, Fisher $p = 1.0$), so Parts B1 and B2 coincide identically.
+    \item \textbf{Emergence of the persistent hub core in \emph{other} ($k_{\max} \sim N^{1/(\tau-1)}$):} In a finite power-law sample of size $N$, the natural maximum degree scales as $k_{\max}(N) \sim N^{1/(\tau - 1)}$. For \emph{pivot} ($\tau = 3.5$), $k_{\max} \sim N^{0.4}$ grows slowly and no dominant hubs form at either size. For \emph{other} ($\tau = 2.5$), by contrast, $k_{\max} \sim N^{2/3}$ increases by a factor of $5^{2/3} \approx 2.92$ between $N = 1000$ and $N = 5000$. At $N = 1000$, finite-size truncation severely clips the heavy tail, leaving too few high-degree hubs to prevent partial synchronization across individual runs ($\bar{R}_{\mathrm{other}} = 0.3181$ in B2). At $N = 5000$, an extended core of high-degree hubs emerges, continually re-infecting each other and re-seeding peripheral vertices out of phase. This topological desynchronization physically damps secondary population waves, driving $\bar{R}_{\mathrm{other}}$ down to $0.1355$ (with smoothed trajectories remaining tightly clustered around $i^* \approx 0.054$, typical $M_1 \approx 0.035$, $P_2 \approx 0.065$).
+    \item \textbf{Robust statistical confirmation:} While \emph{other} settles into hub-sustained endemicity, \emph{pivot} exhibits strong, coherent secondary waves across all $100$ graphs, dropping from $P_1 \approx 0.227$ to $M_1 \approx 0.019$ and rebounding to $P_2 \approx 0.085$, yielding $\bar{R}_{\mathrm{pivot}} = 0.3064$---more than double $\bar{R}_{\mathrm{other}}$. The difference in mean $R$ is $+0.1709$ with a $95\%$ bootstrap confidence interval of $[+0.1481, +0.1943]$, decisively rejecting the null hypothesis.
+\end{itemize}
+
+\section{Conclusion}
+Our theoretical and numerical investigation demonstrates that degree heterogeneity strongly governs the persistence of epidemic waves in SIRS dynamics, provided the network size is large enough for the underlying degree tail to materialize without severe finite-size clipping. On networks with finite asymptotic degree variance ($\tau = 3.5$), vertices pass through infection and temporary immunity coherently, generating deep post-outbreak troughs and pronounced secondary waves ($\bar{R} = 0.3064$ at $N = 5000$). On scale-free networks with infinite asymptotic degree variance ($\tau = 2.5$), high-degree hubs remain well above their low supercritical threshold ($\lambda / \lambda_c^{\mathrm{net}} \approx 8.7\times$) and continuously re-seed the network out of phase, damping macroscopic oscillations into a steady endemic plateau ($\bar{R} = 0.1355$ at $N = 5000$). Finally, comparing $N = 1000$ against $N = 5000$ reveals a dual finite-size mechanism: smaller graphs not only suffer from larger demographic fluctuations ($\sigma_I \propto 1/\sqrt{N}$) that trigger stochastic extinctions in \emph{pivot}, but also truncate the upper degree cutoff $k_{\max} \sim N^{1/(\tau - 1)}$ of \emph{other}, preventing the hub core from fully desynchronizing individual trajectories until $N$ is sufficiently large.
+
+\end{document}

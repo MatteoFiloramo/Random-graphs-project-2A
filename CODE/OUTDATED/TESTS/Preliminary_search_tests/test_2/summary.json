@@ -1,0 +1,50 @@
+{
+  "experiment": "test_2",
+  "n": 10000,
+  "graph_samples_per_tau": 1,
+  "taus": [
+    2.5,
+    3.5
+  ],
+  "graph_seed": 69,
+  "process_seed": 20261021,
+  "lambda": 0.4,
+  "healing_rate": 1,
+  "mu": 0.01,
+  "initial_infected_fraction": 0.01,
+  "max_time": 10000,
+  "runs": [
+    {
+      "tau": 2.5,
+      "graph_size": 10000,
+      "edge_count": 21644,
+      "graph_seed": 69,
+      "process_seed": 20261021,
+      "lambda": 0.4,
+      "mu": 0.01,
+      "initial_infected_fraction": 0.01,
+      "initial_infected_count": 100,
+      "steps": 15,
+      "final_infected_percentage": 0.0,
+      "graph_directory": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/test_2/tau_2_5",
+      "result_json": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/test_2/simulation_results/tau_2_5/graph_0001_sirs.json",
+      "plot_svg": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/test_2/simulation_results/tau_2_5/graph_0001_sirs.svg"
+    },
+    {
+      "tau": 3.5,
+      "graph_size": 10000,
+      "edge_count": 16564,
+      "graph_seed": 69,
+      "process_seed": 20261021,
+      "lambda": 0.4,
+      "mu": 0.01,
+      "initial_infected_fraction": 0.01,
+      "initial_infected_count": 100,
+      "steps": 44,
+      "final_infected_percentage": 0.0,
+      "graph_directory": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/test_2/tau_3_5",
+      "result_json": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/test_2/simulation_results/tau_3_5/graph_0001_sirs.json",
+      "plot_svg": "/Users/matteofiloramo/Desktop/Universita\u0300/Master's/II anno/Erasmus courses/Advanced Topics in Probability - Random Graph Theory/Project_2A/Random-graphs-project-2A/CODE/test_2/simulation_results/tau_3_5/graph_0001_sirs.svg"
+    }
+  ]
+}
