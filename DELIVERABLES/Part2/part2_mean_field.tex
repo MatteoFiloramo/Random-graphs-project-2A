@@ -1,0 +1,494 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,float}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newtheorem{proposition}{Proposition}
+
+\title{Part 2: Comparison with a degree-based mean-field model}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Notation}
+
+\begin{center}
+\begin{tabular}{@{}lp{9cm}@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$k$ & degree of a vertex \\
+$p_k$ & fraction of vertices with degree $k$ \\
+$K$ & number of distinct degrees present in the graph (degree classes) \\
+$\langle k\rangle = \sum_k k\,p_k$ & mean degree \\
+$\langle k^2\rangle = \sum_k k^2 p_k$ & second moment of the degree distribution \\
+$w_k = k\,p_k/\langle k\rangle$ & fraction of half-edges that belong to degree-$k$ vertices \\
+$s_k,\ i_k,\ r_k$ & fractions of degree-$k$ vertices that are susceptible, infected, recovered \\
+$\Theta$ & probability that the vertex at the end of a uniformly chosen half-edge is infected \\
+$I = \sum_k p_k\, i_k$ & total infected fraction \\
+$\lambda$ & infection rate per edge (ODE) / infection probability per edge per step (map) \\
+$\eta$ & immunity-loss rate (ODE) / immunity-loss probability per step (map) \\
+$q_k$ & probability that a susceptible degree-$k$ vertex is infected in one step (map) \\
+$c = 1 + 1/\eta$ & shorthand constant \\
+$\mathrm{Id}_K$ & $K\times K$ identity matrix \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Throughout, $s_k + i_k + r_k = 1$ for every $k$.
+
+%=====================================================================
+\section{The mean-field equations}
+
+The degree-based mean-field model of the assignment is
+\begin{equation}
+\frac{di_k}{dt} = -\,i_k + \lambda\, k\, s_k\, \Theta(t), \qquad
+\frac{dr_k}{dt} = i_k - \eta\, r_k, \qquad
+s_k = 1 - i_k - r_k, \tag{2}
+\end{equation}
+\begin{equation}
+\Theta(t) = \frac{\sum_\ell \ell\, p_\ell\, i_\ell(t)}{\sum_\ell \ell\, p_\ell}. \tag{3}
+\end{equation}
+The model replaces the state of each individual vertex by the fractions $s_k, i_k, r_k$
+within each degree class, so that all vertices of the same degree are treated alike.
+
+\paragraph{Recovery, $-i_k$.} Every infected vertex becomes immune at rate $1$,
+independently of its neighbours. In a short time $dt$ a fraction $dt$ of the infected
+degree-$k$ vertices leaves the infected state, giving the outflow $-i_k$.
+
+\paragraph{Infection, $\lambda k s_k \Theta$.} A susceptible vertex of degree $k$ has
+$k$ neighbours. Each infected neighbour transmits along the shared edge at rate
+$\lambda$, so the vertex is infected at rate $\lambda$ times its expected number of
+infected neighbours. The model takes each neighbour to be infected with probability
+$\Theta$, independently of the vertex itself and of the other neighbours, which gives
+the rate $\lambda k \Theta$. Multiplying by the fraction $s_k$ of susceptible degree-$k$
+vertices gives the inflow into the infected state.
+
+\paragraph{The quantity $\Theta$.} In the configuration model every half-edge is paired
+with a uniformly chosen other half-edge, so a neighbour is the owner of a uniformly
+chosen half-edge. A vertex of degree $\ell$ owns $\ell$ half-edges, so the neighbour has
+degree $\ell$ with probability $\ell p_\ell/\sum_m m p_m = w_\ell$ (size-biasing). By the
+law of total probability over the neighbour's degree,
+$\Theta = \sum_\ell w_\ell\, i_\ell$, which is (3). High-degree vertices are therefore
+over-represented in $\Theta$ compared with their share $p_\ell$ of the vertices.
+
+\paragraph{Immunity, $i_k - \eta r_k$.} Vertices that recover enter the immune state
+(the inflow $i_k$, the same flow as the outflow in the first equation). Immune vertices
+become susceptible again at rate $\eta$, giving the outflow $-\eta r_k$. No separate
+equation for $s_k$ is needed: differentiating $s_k = 1 - i_k - r_k$ gives
+$ds_k/dt = \eta r_k - \lambda k s_k \Theta$, which contains the inflow from loss of
+immunity and the outflow due to infection.
+
+\paragraph{Approximation.} The exact infection rate of a susceptible vertex depends on
+the joint state of the vertex and its neighbours. The mean-field model replaces these
+pair probabilities by products of single-vertex probabilities and keeps only the degree
+of each vertex, not the wiring of the graph.
+
+%=====================================================================
+\section{Matching the model to the Part 1 simulations}
+
+\subsection{Degree distributions}
+The model needs only the degree distribution $p_k$. We counted $p_k$ from the
+graphs simulated in Part~1 ($n = 1000$). In the Part~1 generator one degree sequence is
+sampled per exponent and the $100$ graphs per exponent are degree-preserving rewirings of
+it, so all graphs for a given $\tau$ have the same $p_k$, and one model solution per
+$\tau$ suffices.
+
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & $\tau = 3.5$ & $\tau = 2.5$\\
+\midrule
+mean degree $\langle k\rangle$ & $3.33$ & $4.56$\\
+maximum degree & $20$ & $212$\\
+number of degree classes $K$ & $9$ & $25$\\
+$\langle k^2\rangle/\langle k\rangle$ & $3.6$ & $21.6$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All results below are conditional on this single degree sequence per exponent.
+
+\subsection{Discrete-time simulator and two versions of the model}
+The Part~1 simulator is synchronous and runs in discrete time: in each step a
+susceptible vertex with $m$ infected neighbours is infected with probability
+$1-(1-\lambda)^m$, every infected vertex recovers after exactly one step, and every
+recovered vertex becomes susceptible with probability $\eta$. Its parameters are
+$\eta = 0.1$, $\lambda = 0.75$ for $\tau = 3.5$, and $\lambda = 0.34$ for $\tau = 2.5$
+(chosen in Part~1 to match the average first peak), with $5\%$ of the vertices
+initially infected. We therefore use two versions of the mean-field model.
+
+\paragraph{Continuous-time model (2)--(3).} The per-step probabilities are converted to
+rates. An event with rate $r$ occurs within one time unit with probability $1-e^{-r}$;
+setting this equal to the per-step probability $p$ gives
+\[
+r = -\ln(1-p),
+\]
+so $\lambda = 0.75 \mapsto 1.386$, $\lambda = 0.34 \mapsto 0.416$ and
+$\eta = 0.1 \mapsto 0.105$. The infectious period in (2) is exponential with mean $1$,
+whereas in the simulator it is exactly one step.
+
+\paragraph{Discrete-time map.} The same mean-field idea written in the time steps and
+with the update rules of the simulator gives
+\begin{align}
+i_k(t+1) &= s_k(t)\, q_k(t), \qquad q_k(t) = 1 - \bigl(1-\lambda\Theta(t)\bigr)^{k}, \tag{M1}\\
+r_k(t+1) &= (1-\eta)\, r_k(t) + i_k(t), \tag{M2}
+\end{align}
+with $\Theta$ as in (3). A neighbour is infected with probability $\Theta$ and then
+transmits with probability $\lambda$; treating the $k$ neighbours as independent, the
+vertex escapes infection with probability $(1-\lambda\Theta)^k$, which gives $q_k$. All
+infected vertices recover after one step, so (M1) has no recovery term, and recovered
+vertices stay immune with probability $1-\eta$. Here $\lambda$ and $\eta$ are the
+simulator's probabilities. Apart from the mean-field closure, the map follows the
+simulator's rules exactly.
+
+\subsection{Numerical solution}
+System (2)--(3) was integrated with \texttt{scipy.integrate.solve\_ivp} (relative
+tolerance $10^{-9}$), and the map (M1)--(M2) was iterated directly, in both cases from
+$i_k(0) = 0.05$ and $r_k(0) = 0$ for all $k$. The total infected fraction is
+$I(t) = \sum_k p_k i_k(t)$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{piece2b_map.png}
+\caption{Continuous-time model (2)--(3) with converted rates and discrete-time map
+(M1)--(M2), on the Part~1 degree distributions.}
+\label{fig:models}
+\end{figure}
+
+With an infectious period of exactly one step (the map), the later waves for
+$\tau = 3.5$ are larger and more regular than with an exponential infectious period
+(the ODE). For $\tau = 2.5$ neither version shows a second peak.
+
+The ODE settles at a higher level than the map because of the rate conversion:
+$\lambda = -\ln(1-p)$ matches the infection probability for a neighbour that is infected
+during a whole step, but overestimates it when few neighbours are infected, as near
+equilibrium. With $\lambda = 0.75$ and $\eta = 0.1$ used directly as rates, the ODE
+settles at $0.054$ for $\tau = 3.5$, close to the map's $0.052$.
+
+%=====================================================================
+\section{Comparison with the simulations}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{piece3_compare.png}
+\caption{Part~1 simulations (grey: five individual runs; black: average of the runs that
+did not die out before step $99$) against the two mean-field models.}
+\label{fig:compare}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}lccc@{\hspace{2em}}ccc@{}}
+\toprule
+ & \multicolumn{3}{c}{$\tau = 3.5$} & \multicolumn{3}{c}{$\tau = 2.5$}\\
+ & sim. & map & ODE & sim. & map & ODE\\
+\midrule
+first peak height & $0.220 \pm 0.001$ & $0.28$ & $0.47$ & $0.191 \pm 0.005$ & $0.18$ & $0.21$\\
+later peaks at step & $27, 49, 70, 90$ & $19, 34, 50$ & $\approx 12$ & -- & -- & --\\
+level at the end & $0.0456 \pm 0.0003$ & $0.052$ & $0.074$ & $0.029 \pm 0.001$ & $0.034$ & $0.044$\\
+runs died out & $12/100$ & -- & -- & $80/100$ & -- & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+Simulation values are means over the surviving runs with their standard errors; the
+level is the average over steps $80$--$99$.
+
+The mean-field model reproduces the presence of later waves for $\tau = 3.5$ and their
+absence for $\tau = 2.5$, in both versions. Quantitatively the map is the closer of the
+two. For $\tau = 2.5$ its first peak agrees with the simulations within the standard
+error. Its equilibrium level is $15$--$18\%$ above the simulated level for both exponents,
+and for $\tau = 3.5$ its first peak is $29\%$ too high. For $\tau = 3.5$ it places the
+later waves too early ($15$--$16$ steps apart instead of about $22$). The ODE
+overestimates the first peak for $\tau = 3.5$ by a factor of about two.
+
+The remaining differences between map and simulations come from the mean-field closure
+and from finite size.
+\begin{itemize}
+\item A vertex that has just been infected has at least one neighbour that is not
+susceptible (its infector). On these sparse graphs ($82\%$ of the vertices of the
+$\tau = 3.5$ graph have degree $3$) this removes a large fraction of the useful edges,
+which the model ignores; the model therefore overestimates early spread.
+\item After a wave, recovered vertices are clustered, so a susceptible vertex tends to
+have recovered neighbours. Renewed spread is slower than in the model, which treats
+neighbours as independent; this is consistent with the longer period in the simulations.
+\item The model only uses $p_k$ and ignores how the vertices are wired.
+\item Finite simulations can die out, whereas the model never reaches $I = 0$. For
+$\tau = 2.5$, $80$ of the $100$ runs died out, and the average is over the remaining
+$20$ runs.
+\end{itemize}
+
+%=====================================================================
+\section{The positive equilibrium}
+
+\subsection{Reduction to one equation}
+At an equilibrium of the map, (M2) gives $r_k = (1-\eta)r_k + i_k$, hence
+$r_k = i_k/\eta$ and $s_k = 1 - i_k - i_k/\eta = 1 - c\,i_k$. Holding $\Theta$ (and so
+$q_k$) fixed, (M1) gives $i_k = (1 - c\,i_k)\,q_k$, hence
+\begin{equation}
+i_k = \frac{q_k}{1 + c\,q_k}, \qquad r_k = \frac{i_k}{\eta}. \label{eq:ik}
+\end{equation}
+For the ODE, setting the derivatives in (2) to zero gives the same formula with
+$q_k = \lambda k\Theta$ and with $\lambda,\eta$ rates. Since $\Theta$ is itself built from
+the $i_k$, it must satisfy the scalar fixed-point equation
+\begin{equation}
+\Theta = F(\Theta), \qquad
+F(\Theta) = \sum_k w_k\, \frac{q_k(\Theta)}{1 + c\, q_k(\Theta)}. \label{eq:F}
+\end{equation}
+Each solution $\Theta$ of \eqref{eq:F} gives exactly one equilibrium through
+\eqref{eq:ik}, and the equilibrium is positive if and only if $\Theta > 0$.
+
+\begin{proposition}
+Let $R = \lambda\langle k^2\rangle/\langle k\rangle$. If $R > 1$, equation \eqref{eq:F}
+has exactly one solution $\Theta^* \in (0,1]$. If $R \le 1$, its only solution in
+$[0,1]$ is $\Theta = 0$.
+\end{proposition}
+
+\begin{proof}
+For both versions, $q_k$ is increasing and concave in $\Theta$ on $[0,1]$, with
+$q_k(0) = 0$ and $q_k'(0) = \lambda k$. The function $g(q) = q/(1+cq)$ is increasing and
+strictly concave, so each term $g(q_k(\Theta))$ is increasing and strictly concave, and so
+is $F$, a combination with positive weights $w_k$. Moreover $F(0) = 0$,
+$F'(0) = \sum_k w_k \lambda k = R$, and $F(\Theta) < 1/c < 1$ because $g < 1/c$ and
+$\sum_k w_k = 1$. Let $h(\Theta) = F(\Theta) - \Theta$; it is strictly concave with
+$h(0) = 0$ and $h(1) < 0$.
+If $R > 1$, then $h'(0) > 0$, so $h > 0$ on some interval $(0,\delta)$, and by the
+intermediate value theorem $h$ has a zero in $(\delta,1)$. If $0 < a < b$ were two zeros,
+strict concavity would give $h(a) > (1 - a/b)\,h(0) + (a/b)\,h(b) = 0$, a contradiction.
+If $R \le 1$, then $h'$ is strictly decreasing with $h'(0) \le 0$, so $h < 0$ on
+$(0,1]$.
+\end{proof}
+
+The threshold $\lambda_c = \langle k\rangle/\langle k^2\rangle$ is the same for both
+versions. For $\tau < 3$, $\langle k^2\rangle$ grows with $n$, so $\lambda_c \to 0$ as
+$n \to \infty$.
+
+\subsection{Numerical values}
+Equation \eqref{eq:F} was solved with Brent's method (\texttt{scipy.optimize.brentq}).
+
+\begin{center}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+$\tau$ & model & $R = F'(0)$ & $\Theta^*$ & $I^*$ & $I(t)$ after long time\\
+\midrule
+$3.5$ & map & $2.72$ & $0.0534$ & $0.0524$ & $0.0524$\\
+$3.5$ & ODE & $5.03$ & $0.0748$ & $0.0741$ & $0.0741$\\
+$2.5$ & map & $7.34$ & $0.0437$ & $0.0338$ & $0.0338$\\
+$2.5$ & ODE & $8.97$ & $0.0543$ & $0.0442$ & $0.0442$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In all cases $R > 1$, and the equilibrium coincides with the level at which the
+trajectories settle. For large $k$, $i_k^* \to 1/(1+c) = \eta/(1+\eta)$; the largest hub
+of the $\tau = 2.5$ graph ($k = 212$) has $i^* = 0.083$, close to this maximum of
+$0.091$, while a degree-$3$ vertex has $i^* = 0.030$. For $\tau = 2.5$,
+$\Theta^* > I^*$, reflecting the over-representation of hubs among neighbours.
+
+%=====================================================================
+\section{Linear stability and damped oscillations}
+
+\subsection{Linearisation}
+Write the state as $x = (i_1,\dots,i_K,\,r_1,\dots,r_K)$ and the map as $x(t+1) = G(x(t))$,
+with equilibrium $x^*$. For a small deviation $\delta(t) = x(t) - x^*$, a first-order
+Taylor expansion gives
+\[
+\delta(t+1) \approx J\,\delta(t), \qquad J_{ab} = \frac{\partial G_a}{\partial x_b}\bigg|_{x=x^*}.
+\]
+
+\subsection{The Jacobian}
+Using $\partial s_k/\partial i_k = \partial s_k/\partial r_k = -1$,
+$\partial q_k/\partial\Theta = \lambda k(1-\lambda\Theta)^{k-1}$ and
+$\partial\Theta/\partial i_j = w_j$,
+\begin{align*}
+\frac{\partial i_k(t+1)}{\partial i_j} &= -q_k\,\delta_{kj} + a_k\, w_j, &
+\frac{\partial i_k(t+1)}{\partial r_j} &= -q_k\,\delta_{kj},\\[4pt]
+\frac{\partial r_k(t+1)}{\partial i_j} &= \delta_{kj}, &
+\frac{\partial r_k(t+1)}{\partial r_j} &= (1-\eta)\,\delta_{kj},
+\end{align*}
+with $a_k = s_k\,\lambda k (1-\lambda\Theta)^{k-1}$ and $\delta_{kj}$ the Kronecker delta,
+all evaluated at $x^*$. Written out,
+\[
+J =
+\left(\begin{array}{cccc|cccc}
+-q_1 + a_1 w_1 & a_1 w_2 & \cdots & a_1 w_K & -q_1 & 0 & \cdots & 0\\
+a_2 w_1 & -q_2 + a_2 w_2 & \cdots & a_2 w_K & 0 & -q_2 & \cdots & 0\\
+\vdots & \vdots & \ddots & \vdots & \vdots & \vdots & \ddots & \vdots\\
+a_K w_1 & a_K w_2 & \cdots & -q_K + a_K w_K & 0 & 0 & \cdots & -q_K\\
+\hline
+1 & 0 & \cdots & 0 & 1-\eta & 0 & \cdots & 0\\
+0 & 1 & \cdots & 0 & 0 & 1-\eta & \cdots & 0\\
+\vdots & \vdots & \ddots & \vdots & \vdots & \vdots & \ddots & \vdots\\
+0 & 0 & \cdots & 1 & 0 & 0 & \cdots & 1-\eta
+\end{array}\right),
+\]
+or in block form
+\[
+J =
+\begin{pmatrix}
+-\operatorname{diag}(q) + a\,w^{\top} & -\operatorname{diag}(q)\\[2pt]
+\mathrm{Id}_K & (1-\eta)\, \mathrm{Id}_K
+\end{pmatrix},
+\]
+where $\operatorname{diag}(q)$ is the diagonal matrix with entries $q_1,\dots,q_K$ and
+$a\,w^{\top}$ the matrix with entries $a_k w_j$. The degree classes interact only through
+this rank-one term, which comes from the shared quantity $\Theta$. The Jacobian was
+checked against a central finite-difference approximation of $G$ (step $10^{-7}$); the
+largest entrywise difference is of order $10^{-9}$. For the ODE the Jacobian is
+\[
+J_{\mathrm{ODE}} =
+\begin{pmatrix}
+-\operatorname{diag}(1 + \lambda k\Theta) + (\lambda k s_k)\, w^{\top} & -\operatorname{diag}(\lambda k\Theta)\\[2pt]
+\mathrm{Id}_K & -\eta\, \mathrm{Id}_K
+\end{pmatrix}.
+\]
+
+\subsection{Eigenvalues and damped oscillations}
+Applying $\delta(t+1) = J\,\delta(t)$ repeatedly gives $\delta(t) = J^{t}\,\delta(0)$.
+Let $(\mu_j, v_j)$, $j = 1,\dots,2K$, be the eigenpairs of $J$, so $J v_j = \mu_j v_j$, and
+assume $J$ is diagonalisable, so that the eigenvectors form a basis of $\mathbb{R}^{2K}$
+(possibly with complex entries). The initial deviation can then be written as
+\[
+\delta(0) = \sum_{j=1}^{2K} c_j\, v_j ,
+\]
+where the coefficients $c = (c_1,\dots,c_{2K})$ solve the linear system $V c = \delta(0)$,
+with $V$ the matrix whose columns are the eigenvectors. Since $J^{t} v_j = \mu_j^{\,t} v_j$,
+\[
+\delta(t) = J^{t}\,\delta(0) = \sum_{j=1}^{2K} c_j\, \mu_j^{\,t}\, v_j .
+\]
+Each eigenvector component of the deviation is multiplied by its own eigenvalue at every
+step. If $|\mu_j| < 1$ for all $j$,
+the equilibrium is locally asymptotically stable. A real eigenvalue $0 < \mu < 1$ gives
+monotone decay. Since $J$ is real, complex eigenvalues come in conjugate pairs; writing
+$\mu = |\mu| e^{i\theta}$ with $\theta\in(0,\pi)$, the pair contributes
+$2\,\mathrm{Re}(c\,\mu^t v)$, whose components have the form
+$A\,|\mu|^t\cos(\theta t + \varphi)$, a damped oscillation. Its amplitude is multiplied
+by $|\mu|$ per step, its period is $T = 2\pi/\theta$ steps, and over one period the
+amplitude is multiplied by $\rho = |\mu|^{2\pi/\theta}$.
+
+For the ODE, the solution contains $e^{\mu t}$ instead of $\mu^t$. A pair
+$\mu = -\alpha \pm i\omega$ gives $e^{-\alpha t}\cos(\omega t + \varphi)$, with decay rate
+$\alpha$ and period $2\pi/\omega$; stability requires $\mathrm{Re}\,\mu < 0$.
+
+\subsection{Eigenvalues that drive the infected fraction}
+The Jacobian has $2K$ eigenvalues ($18$ for $\tau = 3.5$, $50$ for $\tau = 2.5$). The
+question is which of them determines the behaviour of the observable
+$I(t) = \sum_k p_k\, i_k(t)$. The eigenvalue of largest modulus decays slowest, but it
+need not be visible in $I(t)$.
+
+The deviation of the infected fraction from its equilibrium value is
+\[
+I(t) - I^* = \sum_{k} p_k \bigl(i_k(t) - i_k^*\bigr) = \pi^\top \delta(t),
+\qquad \pi = (p_1,\dots,p_K,\,0,\dots,0),
+\]
+where the last $K$ entries of $\pi$ are zero because the immune fractions $r_k$ do not
+enter $I$. Substituting the expansion of $\delta(t)$ gives
+\[
+I(t) - I^* = \sum_{j=1}^{2K} c_j\, \mu_j^{\,t}\, (\pi^\top v_j)
+= \sum_{j=1}^{2K} b_j\, \mu_j^{\,t}, \qquad b_j = c_j\,(\pi^\top v_j).
+\]
+Each eigenvalue $\mu_j$ thus enters the infected fraction with a weight $b_j$, which is the
+product of two factors:
+\begin{itemize}
+\item $c_j$, the amount of mode $j$ present in the actual deviation from equilibrium;
+\item $\pi^\top v_j = \sum_k p_k (v_j)_k$, the change in $I$ caused by mode $j$. This factor
+is small for modes that increase the infected fraction in some degree classes and decrease
+it in others, and for modes that mainly change the immune fractions $r_k$, which do not
+enter $I$.
+\end{itemize}
+The weights were computed as follows: the map was iterated for $10$ steps from the
+initial condition, after the first wave, and $\delta = x(10) - x^*$ was taken as the
+deviation; the eigenvalues and eigenvectors of $J$ were computed numerically
+(\texttt{numpy.linalg.eig}); the coefficients $c_j$ were obtained by solving $V c = \delta$;
+and $b_j = c_j\,(\pi^\top v_j)$. The modes were then ranked by $|b_j|$.
+
+For $\tau = 2.5$ the eigenvalues of largest modulus are real ($0.842$, $0.827$, \dots),
+but their weights are small. They are close to the eigenvalues of the $2\times 2$ blocks
+$\begin{pmatrix} -q_k & -q_k\\ 1 & 1-\eta\end{pmatrix}$ of the individual degree classes
+(for $k = 3$: $0.851$ and $0.005$), that is, to the dynamics of a single class without the
+coupling through $\Theta$. They describe shifts between degree classes that leave $I$
+nearly unchanged. The complex pair $0.728 \pm 0.284i$ has a smaller modulus but the
+largest weight, and determines the visible behaviour of $I(t)$. For $\tau = 3.5$ the
+complex pair has both the largest modulus and the largest weight. Over very long times
+the slowest mode dominates, but by then the deviation from equilibrium is negligible.
+
+\subsection{Results}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{piece5_eigenvalues.png}
+\caption{Eigenvalues of the Jacobian of the map at the positive equilibrium. Red: the
+complex pair with the largest contribution to $I(t)$; the dotted circle has radius
+$|\mu|$ and the red segment has angle $\theta$.}
+\label{fig:eig}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & $\tau = 3.5$ & $\tau = 2.5$\\
+\midrule
+eigenvalues $2K$ & $18$ & $50$\\
+pair driving $I(t)$, $\mu$ & $0.849 \pm 0.361i$ & $0.728 \pm 0.284i$\\
+$|\mu|$ (amplitude kept per step) & $0.922$ & $0.781$\\
+$\theta$ & $0.402$ & $0.372$\\
+period $2\pi/\theta$ (steps) & $15.6$ & $16.9$\\
+$\rho$ (amplitude kept per period) & $0.28$ & $0.015$\\
+half-life $\ln 2/(-\ln|\mu|)$ (steps) & $8.5$ & $2.8$\\
+\midrule
+peak spacing of the map trajectory & $15$--$16$ & $17$--$18$\\
+ratio of successive peak heights above $I^*$ (map) & $0.24,\ 0.27$ & $0.013$\\
+peak spacing of the simulations & $\approx 22$ & no later peak\\
+\midrule
+ODE: driving pair $-\alpha \pm i\omega$ & $-0.245 \pm 0.576i$ & $-0.282 \pm 0.342i$\\
+ODE: period $2\pi/\omega$ & $10.9$ & $18.4$\\
+ODE: $\alpha/\omega$ & $0.43$ & $0.83$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All eigenvalues of the map satisfy $|\mu| < 1$, so both equilibria are stable. The
+predicted period and damping agree with the map trajectories: for $\tau = 3.5$ the peaks
+are $15$--$16$ steps apart and successive peak heights above $I^*$ shrink by a factor
+approaching $\rho = 0.28$; for $\tau = 2.5$ a second peak exists in the map but lies only
+about $0.001$ above $I^*$.
+
+%=====================================================================
+\section{Discussion}
+
+\begin{itemize}
+\item In the mean-field model both exponents have a complex dominant pair, so both
+predict a damped oscillation. The periods are similar ($15.6$ and $16.9$ steps); the
+difference lies in the damping. For $\tau = 3.5$, $28\%$ of the amplitude survives one
+period; for $\tau = 2.5$, $1.5\%$. A second wave is therefore visible for $\tau = 3.5$ and
+not for $\tau = 2.5$, in agreement with the simulations. The ODE gives the same ordering:
+$\alpha/\omega$ is about twice as large for $\tau = 2.5$.
+\item The per-step difference between $|\mu| = 0.922$ and $|\mu| = 0.781$ is moderate,
+but it is compounded over a period of about $16$ steps, giving a factor of about $20$ in
+the surviving amplitude.
+\item A heuristic reading: hubs have many neighbours and are re-infected almost as soon
+as they lose immunity (their equilibrium infected fraction is close to the maximum
+$\eta/(1+\eta)$). They keep $\Theta$ close to its equilibrium value between waves and
+thereby damp the oscillation.
+\item The model reproduces the qualitative difference between the exponents, but
+underestimates the period of the simulated waves for $\tau = 3.5$ ($15.6$ versus about
+$22$ steps) and cannot describe extinction, which is frequent for $\tau = 2.5$.
+\end{itemize}
+
+\paragraph{Limitations.}
+\begin{itemize}
+\item One degree sequence per exponent was used, as in Part~1. For $\tau = 2.5$ the
+largest degrees, and hence $\langle k^2\rangle$, $\lambda_c$ and the eigenvalues, vary
+considerably between samples; the results are conditional on this sample.
+\item The mean-field closure treats the states of neighbouring vertices as independent
+and ignores the wiring of the graph beyond the degrees.
+\item The linear analysis describes the dynamics near equilibrium; the first wave is far
+from equilibrium.
+\item The ODE comparison relies on the conversion $r = -\ln(1-p)$, which matches the
+per-step probabilities but not the distribution of the infectious period.
+\item Graph size is $n = 1000$; no size dependence was studied in this part.
+\end{itemize}
+
+\end{document}
